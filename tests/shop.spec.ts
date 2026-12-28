@@ -287,3 +287,46 @@ test("anchos de las páginas internas", async ({ page: p }) => {
     }
   }
 });
+
+test("Nosotros muestra la trayectoria, el equipo y los accesos a la tienda", async ({
+  page: p,
+}) => {
+  await load(p, "/");
+  await p.locator("footer").getByRole("link", { name: "Nosotros" }).click();
+  await expect(
+    p.getByRole("heading", { name: "¿Quiénes somos?" }),
+  ).toBeVisible();
+  const about = p.locator("main article");
+  await expect(about.getByRole("listitem")).toHaveCount(8);
+  for (const title of ["Misión", "Visión", "Erika Castillo", "Julian Cueto"]) {
+    await expect(about.getByRole("heading", { name: title })).toBeVisible();
+  }
+  await expect(about.locator('a[href="/catalogo"]')).toHaveCount(4);
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await p.setViewportSize({ width, height: 900 });
+    await about.locator("img").evaluateAll((els) =>
+      Promise.all(
+        els.map((el) => {
+          const img = el as HTMLImageElement;
+          img.loading = "eager";
+          return img.decode();
+        }),
+      ),
+    );
+    await p.evaluate(() => document.fonts.ready);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      width,
+    );
+    if ([390, 1440].includes(width))
+      await p.screenshot({
+        path: "test-results/nosotros" + width + ".png",
+        style: ".bottom { position: static !important; }",
+        fullPage: true,
+      });
+  }
+  await about.getByRole("link", { name: "Contáctanos" }).click();
+  await expect(p).toHaveURL(/\/contacto$/);
+  await p.goBack();
+  await about.getByRole("link", { name: "Explorar tienda" }).last().click();
+  await expect(p).toHaveURL(/\/catalogo$/);
+});

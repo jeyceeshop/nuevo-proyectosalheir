@@ -39,9 +39,7 @@ export const articles = [
 export const pages: Record<string, string[]> = {
   nosotros: [
     "Nosotros",
-    "En Proyectos Alheir acercamos la tecnología a hogares, profesionales y empresas de Panamá. Nuestro catálogo reúne computación, conectividad, electrónica y accesorios.",
-    "Una compra informada",
-    "Facilitamos la comparación de equipos y la preparación de cotizaciones para que puedas evaluar opciones antes de tomar una decisión.",
+    "Somos Proyectos Alheir, una empresa dedicada a la innovación y la tecnología.",
   ],
   contacto: [
     "Contacto",

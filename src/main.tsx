@@ -24,6 +24,7 @@ const Tracking = lazy(() =>
 );
 const Admin = lazy(() => import("./pages/Admin"));
 const Info = lazy(() => import("./pages/Info"));
+const About = lazy(() => import("./pages/About"));
 function App() {
   const { pathname, search } = useLocation(),
     s = useShop(),
@@ -43,12 +44,17 @@ function App() {
       ?.setAttribute("content", document.title);
     document
       .querySelector('[property="og:image"]')
-      ?.setAttribute("content", product?.images[0] || "/img/hero.webp");
+      ?.setAttribute(
+        "content",
+        product?.images[0] ||
+          (key === "nosotros" ? "/img/colaboracion.webp" : "/img/hero.webp"),
+      );
     document
       .querySelector('meta[name="description"]')
       ?.setAttribute(
         "content",
         product?.description ||
+          (key === "nosotros" && pages.nosotros[1]) ||
           title + " · Explora Proyectos Alheir en Panamá. Demostración.",
       );
   }, [pathname]);
@@ -85,6 +91,7 @@ function App() {
                 <Route path="checkout" element={<Checkout />} />
                 <Route path="confirmacion/:id" element={<Tracking />} />
                 <Route path="seguimiento" element={<Tracking />} />
+                <Route path="nosotros" element={<About />} />
                 <Route path="empresas" element={<Business />} />
                 <Route path="blog/:id" element={<Info />} />
                 <Route path="*" element={<Info />} />
