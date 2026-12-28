@@ -192,7 +192,6 @@ export function Header() {
         Ofertas
       </Link>
       <Link to="/marcas">Marcas</Link>
-      <Link to="/empresas">Empresas</Link>
       <Link to="/nosotros">Nosotros</Link>
     </>
   );
