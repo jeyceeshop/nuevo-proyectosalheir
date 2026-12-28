@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 
-import { useShop } from "./state/store";
+import { useShop, refresh } from "./state/store";
 import { Header } from "./layouts/Header";
 import { Footer } from "./layouts/Footer";
 import { Cart } from "./components/Cart";
@@ -11,6 +11,7 @@ import { pages } from "./data/content";
 import Home from "./pages/Home";
 import "./styles/shop.css";
 import "./styles/home.css";
+import "./styles/finish.css";
 const Catalog = lazy(() => import("./pages/Catalog"));
 const Collection = lazy(() =>
   import("./pages/Catalog").then((m) => ({ default: m.Collection })),
@@ -56,11 +57,16 @@ function App() {
         "content",
         product?.description ||
           (key === "nosotros" && pages.nosotros[1]) ||
-          title + " · Explora Proyectos Alheir en Panamá. Demostración.",
+          title + " · Explora Proyectos Alheir en Panamá.",
       );
   }, [pathname]);
   return (
     <div style={{ "--blue": s.settings.Color } as React.CSSProperties}>
+      {!s.online && (
+        <div className="offline">
+          Catálogo de muestra · Pedidos y cuentas temporalmente deshabilitados
+        </div>
+      )}
       {!admin && <Header />}
       <Suspense
         fallback={
@@ -111,8 +117,16 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>,
-);
+async function start() {
+  try {
+    await refresh();
+  } catch {
+    useShop.setState({ online: false });
+  }
+  createRoot(document.getElementById("root")!).render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  );
+}
+void start();

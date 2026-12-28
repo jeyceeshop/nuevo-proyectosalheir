@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { useShop } from "../state/store";
+import { issue } from "../services/api";
+import { useShop, request } from "../state/store";
 import { categories } from "../data/catalog";
 import { pages } from "../data/content";
 import { path } from "../utils";
@@ -49,18 +50,27 @@ export function Footer() {
             <Link to="/seguimiento">Seguimiento de pedidos</Link>
             <Link to="/empresas">Ventas corporativas</Link>
             <Link to="/blog">Blog</Link>
-            {adminEnabled && <Link to="/admin">Administración demo</Link>}
-            <b>Boletín de prueba</b>
+            {adminEnabled && <Link to="/admin">Administración</Link>}
+            <b>Boletín de Alheir</b>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                s.notify("Suscripción simulada. No enviaremos mensajes.");
-                e.currentTarget.reset();
+                const form = e.currentTarget;
+                try {
+                  await request("Boletín", {
+                    Correo: String(new FormData(form).get("email")),
+                  });
+                  s.notify("Solicitud de suscripción recibida");
+                  form.reset();
+                } catch (err) {
+                  s.notify(issue(err));
+                }
               }}
             >
               <input
                 required
-                aria-label="Correo de prueba"
+                aria-label="Correo del boletín"
+                name="email"
                 type="email"
                 placeholder="correo@example.com"
               />
@@ -76,9 +86,7 @@ export function Footer() {
             <br />
             Diseño y desarrollo por Jey Cee.
           </span>
-          <span>
-            Demostración · Precios, inventario e imágenes ilustrativos
-          </span>
+          <span>Catálogo de referencia · Pagos sujetos a confirmación</span>
         </div>
       </div>
     </footer>

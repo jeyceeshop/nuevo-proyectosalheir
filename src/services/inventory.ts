@@ -1,6 +1,6 @@
 import type { Product } from "../types";
-import { valid } from "./catalog";
-import { round } from "../utils";
+import { valid } from "./catalog.js";
+import { round } from "../utils/index.js";
 export function stockOf(p: Product, stock: number): Product {
   return {
     ...p,

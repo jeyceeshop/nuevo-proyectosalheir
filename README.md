@@ -1,62 +1,74 @@
-# Proyectos Alheir × Jey Cee
+# Proyectos Alheir
 
-Tienda demostrativa para Panamá en español y USD. **Usa datos ficticios**. Funciona en un solo navegador. Los formularios, pagos, pedidos, mensajes y sincronizaciones son locales. La cuenta y el administrador carecen de autenticación real. El código no se conecta a la web existente.
+Tienda en español para Panamá, con precios en USD y un panel en `/admin`. React y Vite sirven la interfaz. Una API de Node.js valida las operaciones y guarda los datos en SQLite o libSQL. La primera ejecución crea las tablas y carga las 217 referencias de ejemplo.
 
-## Ejecutar en Mac
+[Portada](docs/capturas/inicio1440.webp) · [Catálogo](docs/capturas/catalogo1440.webp) · [Panel de escritorio](docs/capturas/admin1440.webp) · [Panel móvil](docs/capturas/admin390.webp) · [Todas las capturas](docs/capturas)
 
-Instala Node.js 24 LTS con npm. Abre Terminal en la carpeta del repositorio y ejecuta
+## Arranque local
+
+Usa Node.js 24 LTS y npm desde la raíz del repositorio.
 
 ```sh
-npm install
+npm ci
+npm run admin:create
 npm run dev
 ```
 
-Abre la dirección que imprime Vite, normalmente http://localhost:5173. Con el archivo de bloqueo ya disponible también puedes usar `npm ci`. Para revisar el paquete optimizado ejecuta `npm run build` y después `npm run preview`. El contenido compilado queda en `dist`. No hacen falta claves.
+Abre la dirección que muestra Vite, normalmente http://localhost:5173. Añade `/admin` para entrar con el correo y la contraseña que creaste en la terminal. El comando oculta la contraseña y pide de 14 a 128 caracteres. Para cambiarla y cerrar las sesiones de ese administrador ejecuta `npm run admin:create -- --rotate`. Los formularios públicos solo crean clientes. Usa un correo diferente para el administrador.
 
-## Recorrido de presentación
+Los procesos automatizados pueden pasar `ADMIN_EMAIL` y `ADMIN_PASSWORD` al comando de creación mediante variables temporales privadas. La aplicación funciona sin guardar esas variables. Evita compartir contraseñas, claves o archivos de entorno.
 
-1. En la portada prueba las cinco campañas y el menú. Busca **lapto hp** o un SKU como **ALH-1001**. Filtra y comparte la URL. Desde las tarjetas puedes marcar favoritos, abrir la vista rápida o añadir hasta cuatro referencias al comparador.
-2. Abre una ficha, selecciona la configuración y añade unidades. En el carrito prueba **ALHEIR10** (10 %) o **BIENVENIDO5** (5 %). Solo se aplica uno a la vez. El ITBMS inicial del 7 % se calcula después del descuento y antes de sumar el envío. El envío a domicilio de ejemplo cuesta USD 5 y el retiro USD 0.
-3. En el checkout usa la cuenta demo o datos inventados. Como ejemplo de facturación usa Calle Demo y alex@example.com. Para el envío prueba Panamá, Panamá, Bella Vista. Elige un pago ficticio, confirma y descarga el PDF. En Seguimiento puedes consultar el número generado o PA-1000.
-4. En `/empresas` busca varios artículos y ajusta cantidades. Escribe datos ficticios, un RUC de al menos cinco caracteres y DV de dos dígitos. Guarda y descarga la cotización desde el historial.
-5. En `/cuenta` entra a un perfil de ejemplo sin contraseña o crea uno. Las compras se agrupan por correo. Favoritos, cotizaciones, solicitudes y preferencias son comunes al navegador.
-6. En `/admin` cambia el estado del pedido y vuelve a Seguimiento. Para comenzar de nuevo usa **Restaurar datos** y confirma. También puedes eliminar la clave `alheir-demo-v1` de LocalStorage y recargar. Los cambios solo persisten en este origen y navegador. Recarga otras pestañas abiertas para verlos.
+### Servidor Node con disco persistente
 
-## Edición
+Sin configuración remota se utiliza `.private/shop.sqlite`. El directorio está excluido de Git. Consérvalo entre versiones, limita el acceso al usuario del servicio y programa copias de seguridad de SQLite con pruebas de restauración.
 
-- **Productos e inventario**. En Productos usa Crear, Editar, Duplicar o Eliminar. Edita nombre, marca, MPN, categoría, precio en USD, cantidad, bodega e imagen. Para una promoción, establece un precio anterior mayor al actual. Una referencia reservada en el carrito no se puede reducir por debajo de esas unidades. Exporta CSV para usar como plantilla. La importación local agrega o actualiza por SKU con prefijo ALH-. Conserva las columnas, las rutas de imagen del selector y la combinación de categoría y subcategoría. Usa punto decimal. No es una copia de seguridad de todos los campos.
-- **Catálogo inicial**. En `src/data/catalog.ts` cada grupo indica categoría, subcategoría, foto, tipo y atributo. En cada fila usa `Marca modelo:precio:atributo/CPU/RAM/GB/resolución:foto`. Los últimos campos son opcionales. Separa productos con `|`. Al cambiar datos iniciales, restaura la demo para descartar la copia anterior. El orden determina el SKU inicial.
-- **Fotos**. Sustituye los WebP numerados en `public/img` por imágenes cuadradas autorizadas de fondo blanco. Los recursos comerciales actuales son composiciones generadas por familia, no fotos oficiales de cada modelo. El recurso 64 es un SVG para licencias. Las características, el MPN, las promociones y la compatibilidad se simulan.
-- **Campañas**. En Marketing edita título, etiqueta, botón, imagen y estado de cada banner, crea cupones y edita los beneficios. Las rutas iniciales y los destinos se definen en `src/config/shop.ts`. El banner principal usa hero.webp y mobile.webp. Las otras cuatro campañas usan b1.webp a b4.webp. Deja espacio para el título a la izquierda.
-- **Identidad**. La marca horizontal combina una interpretación vectorial del ave de referencia en `public/bird.svg` con texto en `src/components/common.tsx`. Para sustituir el símbolo puedes cargar PNG o WebP de hasta 200 KB en Configuración. Para un logo completo sustituye el contenido de Logo. La paleta y estilos se editan en `src/styles/shop.css`. Los teléfonos, correos, horarios y perfiles sociales están pendientes de confirmación. Edita esos datos, el color de acción, los métodos habilitados, impuestos y envío desde Configuración.
-- **Intcomex**. El simulador parte de las referencias externas del catálogo inicial y recalcula su precio usando el costo simulado y el multiplicador de la categoría, inicialmente 1.24. El margen mostrado se calcula sobre la venta. Rechaza listas vacías y valores inválidos.
+```sh
+npm run build
+npm start
+```
 
-## Navegación y pruebas
+El servidor atiende la aplicación compilada y `/api/shop` en http://127.0.0.1:3000. Puedes ajustar `HOST` y `PORT`. Para acceso público utiliza HTTPS y conserva la cabecera Host al configurar el proxy. Publica únicamente el contenido estático de `dist` y el controlador de la API. Los archivos de la raíz y la base deben permanecer privados.
 
-Las rutas principales son `/`, `/catalogo`, `/producto/ALH-1001`, `/ofertas`, `/marcas`, `/comparar`, `/favoritos`, `/carrito`, `/checkout`, `/confirmacion/:id`, `/seguimiento`, `/cuenta`, `/empresas`, `/blog`, `/blog/:id` y `/admin`. El pie enlaza las páginas de información y políticas provisionales de `src/data/content.ts`.
+### Vercel y base de datos remota
+
+1. Crea una base Turso/libSQL y un token de acceso con permisos de escritura. Separa las bases de pruebas y producción.
+2. Configura `TURSO_DATABASE_URL` (dirección `libsql://` o `https://`) y `TURSO_AUTH_TOKEN` como variables privadas del proyecto Vercel. Nunca uses el prefijo `VITE_` para las credenciales.
+3. En una terminal de confianza, pon ambas variables en el entorno o en `.env.local` usando `.env.example` como guía. Ejecuta `npm run admin:create` contra esa misma base antes de abrir el registro a clientes. Retira las credenciales locales cuando termines. El comando y el servidor Node leen `.env.local`.
+4. Elige Vite, Node 24, `npm ci`, `npm run build` y `dist`. Despliega el repositorio completo con `api/shop.ts` y `vercel.json`. Vuelve a desplegar al cambiar las variables. `VITE_ADMIN=false` oculta la ruta del panel. La API comprueba el rol en el servidor en cada operación administrativa.
+5. Comprueba la recarga de una ficha, el acceso a `/admin` y la persistencia de un cambio desde otro dispositivo en un entorno de pruebas.
+
+Vercel requiere la conexión remota. Si la API no responde al arrancar, aparece un aviso y se puede explorar el catálogo de referencia sin finalizar compras. Una base nueva se inicializa una vez. Las ediciones de otra instalación o de la versión antigua en el navegador no se migran automáticamente.
+
+## Operación
+
+- **Resumen** muestra ingresos con pago confirmado, pedidos pendientes, referencias con pocas unidades, consultas y artículos más vendidos. Usa el botón de actualización para traer cambios de otros dispositivos.
+- **Productos e inventario** permite crear, editar, duplicar, eliminar y revisar movimientos. Para importar, usa el CSV exportado como plantilla. Se actualiza por SKU, con prefijo `ALH-`, precio decimal con punto, stock entero, categoría y subcategoría compatibles. Elige una imagen de la biblioteca o una URL HTTPS pública de confianza con permiso de uso. El CSV contiene una parte de la ficha y no sustituye una copia de la base.
+- **Pedidos** permite buscar por cliente, correo y número, filtrar por estado y descargar el resumen. Al registrar el pedido se reservan existencias. Verifica el pago por un canal externo antes de confirmarlo. Al cancelar un pedido pendiente se reponen sus unidades una sola vez. No se pueden borrar artículos con reservas pendientes.
+- **Cotizaciones** conserva solicitudes de `/empresas` con sus productos e importes. No descuenta unidades. Los PDF son resúmenes sin validez fiscal.
+- **Clientes y consultas** reúne perfiles, contactos de pedidos, solicitudes de soporte, garantías, devoluciones y altas al boletín. Puedes marcar los casos como resueltos o reabrirlos. El cliente ve el estado en Mi cuenta → Notificaciones.
+- **Marketing y configuración** controla campañas, beneficios, cupones, datos de contacto, logo, color, entrega, impuestos y métodos de pago. El ITBMS inicial es del 7 % sobre el subtotal tras el descuento. El envío se añade al final. La tarifa inicial es USD 5 a domicilio y USD 0 para retiro. Una instalación nueva empieza sin cupones activos.
+
+## Datos y acceso
+
+El servidor recalcula los importes, valida existencias y guarda el pedido y la salida de inventario en una sola transacción. Las solicitudes de compra llevan un identificador para evitar duplicados. La revisión del catálogo impide sobrescribir cambios concurrentes.
+
+Las contraseñas se protegen con scrypt y una sal por cuenta. Las sesiones duran ocho horas, con cookie HttpOnly y SameSite=Lax. El servidor comprueba el origen y limita los intentos. Los pedidos y las cotizaciones se asocian a la sesión del invitado o a la cuenta que hizo la operación. En `/seguimiento`, el número y el correo de compra permiten consultar el estado. El carrito, favoritos y preferencias se conservan por navegador.
+
+## Antes de vender
+
+Confirma precios, inventario, especificaciones, imágenes y garantías. Las imágenes iniciales son ilustrativas. Valida cobertura de reparto, datos comerciales y textos legales. La web conserva `noindex,nofollow` durante la revisión. La selección del método de pago no realiza un cobro. Los correos automáticos, la recuperación de contraseña de clientes y la sincronización con Intcomex quedan pendientes.
+
+## Pruebas
 
 ```sh
 npm run lint
 npm test
 npx playwright install chromium
 npm run e2e
-npm run build
 ```
 
-Playwright aprovecha Chromium del sistema en Linux si existe. Arranca Vite automáticamente y guarda capturas en `test-results`. Para medir en local inicia la vista previa y ejecuta `npx lighthouse http://localhost:4173 --view` con Chrome instalado. Las métricas dependen de la máquina. La demostración lleva `noindex, nofollow`, por lo que el control SEO de indexabilidad falla deliberadamente.
-
-## Vercel y paso a producción
-
-Para publicar **solo si se autoriza** importa el repositorio como proyecto Vite en Vercel, selecciona Node 24, instalación `npm ci`, compilación `npm run build` y directorio `dist`. El archivo `vercel.json` reescribe las rutas internas hacia index.html. Comprueba la recarga directa de una ficha y de `/catalogo`. Usa un entorno de prueba privado. Define `VITE_ADMIN=false` para desactivar la ruta de administración en esa compilación. No uses ninguna variable VITE_ para secretos.
-
-Los contratos de `src/providers` son puntos de partida para un backend. Implementa WooCommerce en el servidor con credenciales en un almacén privado, convierte sus productos/variaciones al tipo Product y reemplaza la lectura del catálogo inicial por ese proveedor. Valida existencias, precios, cupones, impuestos, permisos y pedidos en servidor. Usa identificadores estables, webhooks verificados e idempotencia. Importa Intcomex a un área temporal, valida moneda, disponibilidad y márgenes antes de aplicar cambios. Yappy y BAC requieren un flujo autorizado con confirmación de servidor. La simulación local no sirve como confirmación de pago.
-
-Antes de una venta real hacen falta autenticación y autorización, aislamiento de datos por usuario, persistencia de servidor, revisión legal, catálogo y marca aprobados, verificación de entregas, soporte y correos. Mantén el bloqueo de indexación en la demo. En una compilación independiente con datos reales revisados, configura metadatos canónicos y JSON-LD Product a partir de la ficha verificada y revisa robots.
+Playwright puede utilizar Chromium del sistema en Linux. Compila el sitio, arranca un servidor de prueba en el puerto 5194 y guarda capturas en `test-results`. Las pruebas utilizan bases temporales, usuarios ficticios y descuentos aislados. Cubren los permisos, el cálculo de importes, la compra simultánea de la última unidad, la cancelación, la gestión del catálogo, el seguimiento y la navegación adaptable.
 
 ## Referencias territoriales
 
 La lista local de ejemplo en `src/data/panama.json` agrupa nombres de provincias, distritos y corregimientos. Usa nombres de [haza507/panama](https://github.com/haza507/panama) normalizados sin notas de referencia y conserva para comarcas datos jerárquicos de [Open Admin Data](https://github.com/open-admin-data/panama-administrative-divisions) bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reducidos a nombres. La selección es dependiente. No garantiza cobertura de reparto ni exhaustividad de las divisiones recientes. Contrastar con el listado oficial vigente antes de producción.
-
-## Capturas de la demostración
-
-En [docs/capturas](docs/capturas) se incluyen la [portada de escritorio](docs/capturas/inicio1440.webp), la [portada móvil](docs/capturas/inicio390.webp) y el [recorrido vertical completo](docs/capturas/portada-completa.webp). También se incluyen catálogo, producto, carrito, checkout y administrador a 390 y 1440 px. Estas imágenes documentan los datos de prueba y quedan fuera del paquete de producción.

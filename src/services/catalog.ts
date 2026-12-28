@@ -1,5 +1,5 @@
 import type { Product } from "../types";
-import { norm } from "../utils";
+import { norm } from "../utils/index.js";
 function similar(a: string, b: string) {
   if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
@@ -56,3 +56,17 @@ export const valid = (p: Product) =>
   p.price > 0 &&
   Number.isSafeInteger(p.stock) &&
   p.stock >= 0;
+
+export function productImage(src: string) {
+  if (/^\/img\/(?:(?:[0-9]|[1-5]\d|6[0-3])\.webp|64\.svg)$/.test(src))
+    return true;
+  if (!src?.startsWith("https://") || src.length > 1024) return false;
+  try {
+    const url = new URL(src);
+    return (
+      !url.username && !url.password && url.hostname.includes(".") && !url.port
+    );
+  } catch {
+    return false;
+  }
+}

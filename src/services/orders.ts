@@ -1,5 +1,5 @@
 import type { Product, Fields, Line, Totals, Ticket } from "../types";
-import { stamp } from "../utils";
+import { stamp } from "../utils/index.js";
 export const ticket = (
   prefix: string,
   customer: Fields,

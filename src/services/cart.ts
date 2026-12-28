@@ -1,6 +1,6 @@
 import type { Product, Line } from "../types";
-import { settings } from "../config/shop";
-import { round } from "../utils";
+import { settings } from "../config/shop.js";
+import { round } from "../utils/index.js";
 export function change(
   lines: Line[],
   p: Product,

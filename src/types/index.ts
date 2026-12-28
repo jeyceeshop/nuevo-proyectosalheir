@@ -39,6 +39,7 @@ export type Ticket = {
   items: (Line & { name: string; price: number })[];
   totals: Totals;
   stage: number;
+  cancelled?: boolean;
 };
 export type Banner = {
   title: string;
@@ -47,4 +48,37 @@ export type Banner = {
   img: string;
   tag: string;
   active: boolean;
+};
+
+export type Message = {
+  id: string;
+  date: string;
+  topic: string;
+  text: string;
+  email: string;
+  closed: boolean;
+};
+export type ShopConfig = {
+  settings: Fields;
+  banners: Banner[];
+  delivery: string[];
+  payments: string[];
+};
+export type Snapshot = ShopConfig & {
+  products: Product[];
+  revision: number;
+  user: Fields | null;
+  isAdmin: boolean;
+  orders: Ticket[];
+  quotes: Ticket[];
+  requests: string[];
+  couponPercent: number;
+};
+export type Office = {
+  users: Fields[];
+  orders: Ticket[];
+  quotes: Ticket[];
+  inbox: Message[];
+  moves: string[];
+  coupons: Record<string, number>;
 };

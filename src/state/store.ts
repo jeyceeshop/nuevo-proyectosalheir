@@ -3,17 +3,9 @@ import { persist } from "zustand/middleware";
 import catalog from "../data/catalog";
 import { settings, banners, delivery, payments } from "../config/shop";
 import type { Fields, Line, Ticket, Product } from "../types";
-import { change, totals } from "../services/cart";
-import { profiles } from "../services/users";
-import { ticket } from "../services/orders";
-export const examples: Ticket[] = profiles.map((customer, i) => {
-  const lines = [{ id: catalog[i].id, qty: 1, variant: "" }];
-  return {
-    ...ticket("PA", customer, lines, catalog, totals(lines, catalog)),
-    id: "PA-100" + i,
-    stage: i + 2,
-  };
-});
+import { change } from "../services/cart";
+import { api, issue } from "../services/api";
+import type { Snapshot, Office } from "../types";
 const initial = {
   products: catalog,
   settings,
@@ -28,15 +20,14 @@ const initial = {
   recent: [] as string[],
   history: [] as string[],
   coupon: "",
-  coupons: { ALHEIR10: 10, BIENVENIDO5: 5 } as Record<string, number>,
+  couponPercent: 0,
+  revision: 0,
+  isAdmin: false,
+  online: false,
   user: null as Fields | null,
-  users: profiles,
-  orders: examples,
+  orders: [] as Ticket[],
   quotes: [] as Ticket[],
   requests: [] as string[],
-  logs: [] as string[],
-  factors: {} as Record<string, number>,
-  moves: [] as string[],
   panel: "",
   toast: "",
 };
@@ -52,7 +43,6 @@ type Store = State & {
     key?: "cart" | "quote",
     open?: boolean,
   ) => boolean;
-  reset: () => void;
 };
 let timer: ReturnType<typeof setTimeout>;
 export const useShop = create<Store>()(
@@ -60,7 +50,7 @@ export const useShop = create<Store>()(
     (set, get) => ({
       ...initial,
       patch: set,
-      reset: () => set(initial),
+
       notify: (toast) => {
         clearTimeout(timer);
         set({ toast });
@@ -110,17 +100,60 @@ export const useShop = create<Store>()(
       },
     }),
     {
-      name: "alheir-demo-v1",
-      version: 1,
-      migrate: (persisted, version) => {
-        const saved = persisted as State;
-        // Actualiza el valor inicial anterior sin recalcular documentos emitidos.
-        if (version === 0 && saved.settings.Impuesto === "0") {
-          saved.settings.Impuesto = settings.Impuesto;
-        }
-        return saved;
-      },
-      partialize: (s) => ({ ...s, panel: "", toast: "" }),
+      name: "alheir-store-v2",
+      partialize: ({
+        cart,
+        quote,
+        saved,
+        fav,
+        compare,
+        recent,
+        history,
+        coupon,
+      }) => ({ cart, quote, saved, fav, compare, recent, history, coupon }),
     },
   ),
 );
+export async function refresh(office = false) {
+  const { coupon } = useShop.getState();
+  const { store, office: data } = await api<{
+    store: Snapshot;
+    office?: Office;
+  }>("load", { office, coupon });
+  const ids = new Set(store.products.map((p) => p.id));
+  useShop.setState((s) => ({
+    ...store,
+    online: true,
+    coupon: store.couponPercent ? coupon : "",
+    cart: s.cart.filter((x) => ids.has(x.id)),
+    quote: s.quote.filter((x) => ids.has(x.id)),
+  }));
+  return data;
+}
+export async function logout() {
+  try {
+    await api("logout");
+    useShop.setState({
+      user: null,
+      orders: [],
+      quotes: [],
+      requests: [],
+      isAdmin: false,
+      cart: [],
+      quote: [],
+      saved: [],
+      fav: [],
+      history: [],
+      recent: [],
+      compare: [],
+      coupon: "",
+      couponPercent: 0,
+    });
+  } catch (err) {
+    useShop.getState().notify(issue(err));
+  }
+}
+export async function request(topic: string, fields: Fields) {
+  await api("message", { topic, fields });
+  if (useShop.getState().user) await refresh();
+}

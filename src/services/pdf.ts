@@ -12,7 +12,7 @@ export async function pdf(t: Ticket) {
       .setFontSize(20)
       .text("ALHEIR    /    Unlimited Technology", 14, 15);
     d.setFontSize(11).text(
-      "DEMOSTRACIÓN   -   SIN VALIDEZ FISCAL NI COMERCIAL",
+      "RESUMEN   /   SIN VALIDEZ FISCAL   /   NO ACREDITA PAGO",
       14,
       25,
     );
@@ -38,7 +38,8 @@ export async function pdf(t: Ticket) {
       t.date,
   );
   print(Object.values(t.customer).filter(Boolean).join("   /   "));
-  if (!t.id.startsWith("COT")) print(stages[t.stage]);
+  if (!t.id.startsWith("COT"))
+    print(t.cancelled ? "Pedido cancelado" : stages[t.stage]);
   y += 6;
   for (const x of t.items)
     print(

@@ -1,9 +1,11 @@
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useState } from "react";
-import { useShop } from "../state/store";
+import { api } from "../services/api";
+import { Access } from "../components/Access";
+import { useShop, refresh, logout, request } from "../state/store";
 import { pages, articles } from "../data/content";
 import { Page, Empty } from "../components/common";
-import { Form, contact } from "../components/Forms";
+import { Form } from "../components/Forms";
 import { Receipt } from "./Checkout";
 import { Blog, Brands } from "./Home";
 import { Grid } from "../components/Products";
@@ -12,45 +14,8 @@ import type { Fields } from "../types";
 export function Account() {
   const s = useShop(),
     u = s.user,
-    [tab, T] = useState("Mi perfil"),
-    [reg, R] = useState(false);
-  if (!u)
-    return (
-      <Page title="Mi cuenta">
-        <div className="narrow stack">
-          <div className="notice">
-            Acceso simulado sin contraseña ni seguridad real. Usa datos
-            ficticios. Los registros se comparten en este navegador.
-          </div>
-          {reg ? (
-            <Form
-              fields={contact}
-              save={(user) => {
-                const existing = s.users.find((x) => x.Correo === user.Correo);
-                s.patch({
-                  user: existing || user,
-                  users: existing ? s.users : [...s.users, user],
-                });
-              }}
-              button="Crear perfil"
-            />
-          ) : (
-            s.users.map((user) => (
-              <button
-                className="btn"
-                key={user.Correo}
-                onClick={() => s.patch({ user })}
-              >
-                Entrar como {user.Nombre} · {user.Correo}
-              </button>
-            ))
-          )}
-          <button className="link" onClick={() => R(!reg)}>
-            {reg ? "Iniciar sesión" : "Registro simulado"}
-          </button>
-        </div>
-      </Page>
-    );
+    [tab, T] = useState("Mi perfil");
+  if (!u) return <Access />;
   const sections: Record<string, string[]> = {
     "Mi perfil": ["Nombre", "Apellido", "Teléfono"],
     Direcciones: ["Provincia", "Distrito", "Dirección"],
@@ -66,13 +31,10 @@ export function Account() {
     "Soporte",
     "Notificaciones",
   ];
-  const orders = s.orders.filter((t) => t.customer.Correo === u.Correo);
-  function save(v: Fields) {
-    const user = { ...u, ...v };
-    s.patch({
-      user,
-      users: s.users.map((x) => (x.Correo === user.Correo ? user : x)),
-    });
+  const orders = s.orders;
+  async function save(v: Fields) {
+    await api("profile", { profile: { ...u, ...v } });
+    await refresh();
   }
   return (
     <Page title={"Hola, " + u.Nombre}>
@@ -84,7 +46,7 @@ export function Account() {
         ))}
         <button
           onClick={() => {
-            s.patch({ user: null });
+            void logout();
             T(tabs[0]);
           }}
         >
@@ -107,6 +69,9 @@ export function Account() {
                 ? "Seguimiento de pedidos"
                 : "Nueva cotización"}
             </Link>
+            {!(tab === "Pedidos" ? orders : s.quotes).length && (
+              <p>Aún no hay registros.</p>
+            )}
             {(tab === "Pedidos" ? orders : s.quotes).map((t) => (
               <Receipt key={t.id} t={t} />
             ))}
@@ -115,7 +80,7 @@ export function Account() {
           <>
             {orders.map((t) => (
               <p key={t.id}>
-                {t.id} · {stages[t.stage]}
+                {t.id} · {t.cancelled ? "Cancelado" : stages[t.stage]}
               </p>
             ))}
             {s.requests.map((x, i) => (
@@ -130,14 +95,7 @@ export function Account() {
                 ? ["Asunto", "Mensaje"]
                 : ["Número de pedido", "Producto", "Motivo"]
             }
-            save={(v) =>
-              s.patch({
-                requests: [
-                  tab + " · " + Object.values(v).join(" · "),
-                  ...s.requests,
-                ],
-              })
-            }
+            save={(v) => request(tab, v)}
           />
         )}
       </div>
@@ -199,12 +157,8 @@ export default function Info() {
                 )}
                 <Form
                   fields={["Nombre", "Correo", "Mensaje"]}
-                  save={(v) =>
-                    s.patch({
-                      requests: ["Contacto · " + v.Mensaje, ...s.requests],
-                    })
-                  }
-                  button="Registrar consulta de prueba"
+                  save={(v) => request("Contacto", v)}
+                  button="Enviar consulta"
                 />
               </>
             )}

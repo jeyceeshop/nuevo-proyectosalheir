@@ -1,4 +1,35 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
-export default defineConfig({ plugins: [react(), tailwind()] });
+import handler from "./api/shop.js";
+const attach: Plugin["configureServer"] = ({ middlewares }) => {
+  middlewares.use("/api/shop", handler);
+};
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "TURSO_");
+  for (const [k, v] of Object.entries(env)) process.env[k] ??= v;
+  return {
+    server: {
+      cors: false,
+      fs: {
+        deny: [
+          ".env",
+          ".env.*",
+          "*.{crt,pem}",
+          "**/.git/**",
+          "**/.private/**",
+          "**/*.sqlite*",
+        ],
+      },
+    },
+    plugins: [
+      react(),
+      tailwind(),
+      {
+        name: "alheir-api",
+        configureServer: attach,
+        configurePreviewServer: attach,
+      },
+    ],
+  };
+});

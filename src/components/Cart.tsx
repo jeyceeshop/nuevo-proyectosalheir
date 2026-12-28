@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useShop } from "../state/store";
+import { api, issue } from "../services/api";
 import { change } from "../services/cart";
 import { useTotals } from "../hooks/useTotals";
 import { taxLabel, usd, uniq } from "../utils";
@@ -42,6 +43,7 @@ export function Lines({
     <>
       {s[key].map((x) => {
         const p = s.products.find((p) => p.id === x.id)!;
+        if (!p) return null;
         function update(n: number) {
           const next = change(s[key], p, x.variant, n, quote);
           if (next) s.patch({ [key]: next });
@@ -106,19 +108,26 @@ export function Cart({ drawer = false }: { drawer?: boolean }) {
       <div className="box stack">
         <h2>Resumen</h2>
         {s.coupon ? (
-          <button onClick={() => s.patch({ coupon: "" })}>
+          <button onClick={() => s.patch({ coupon: "", couponPercent: 0 })}>
             {s.coupon} · Quitar cupón
           </button>
         ) : (
           <form
             className="row"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const k = code.trim().toUpperCase();
-              if (Object.hasOwn(s.coupons, k)) {
-                s.patch({ coupon: k });
-                s.notify("Cupón aplicado");
-              } else s.notify("Cupón no válido");
+              try {
+                const { percent } = await api<{ percent: number }>("coupon", {
+                  code: k,
+                });
+                if (percent) {
+                  s.patch({ coupon: k, couponPercent: percent });
+                  s.notify("Cupón aplicado");
+                } else s.notify("Cupón no válido");
+              } catch (err) {
+                s.notify(issue(err));
+              }
             }}
           >
             <input
@@ -140,9 +149,15 @@ export function Cart({ drawer = false }: { drawer?: boolean }) {
           ))}
         </select>
         <Amounts v={v} />
-        <Link className="btn" to={"/checkout" + (home ? "?envio=1" : "")}>
-          Finalizar compra
-        </Link>
+        {s.online ? (
+          <Link className="btn" to={"/checkout" + (home ? "?envio=1" : "")}>
+            Finalizar compra
+          </Link>
+        ) : (
+          <p className="notice">
+            Las compras están temporalmente deshabilitadas.
+          </p>
+        )}
         {drawer && (
           <Link className="link" to="/carrito">
             Ver carrito completo

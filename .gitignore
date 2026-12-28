@@ -7,3 +7,7 @@ playwright-report
 test-results
 .vercel
 coverage
+.private/
+*.sqlite*
+*.db
+*.db-*

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+process.env.PLAYWRIGHT_PASSWORD ??= randomUUID();
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 export default defineConfig({
@@ -7,7 +9,7 @@ export default defineConfig({
   expect: { timeout: 6000 },
   use: {
     actionTimeout: 7000,
-    baseURL: "http://localhost:5173",
+    baseURL: "http://127.0.0.1:5194",
     reducedMotion: "reduce",
     launchOptions: {
       executablePath: existsSync("/usr/bin/chromium")
@@ -16,8 +18,8 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:5173",
-    reuseExistingServer: true,
+    command: "node --import tsx server/test-site.ts",
+    url: "http://127.0.0.1:5194",
+    reuseExistingServer: false,
   },
 });

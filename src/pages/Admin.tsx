@@ -1,17 +1,51 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Papa from "papaparse";
-import { useShop } from "../state/store";
+import { Access } from "../components/Access";
+import { api, issue, ApiError } from "../services/api";
+import { useShop, refresh, logout } from "../state/store";
 import { Logo, Modal } from "../components/common";
 import { Receipt } from "./Checkout";
 import { categories, groups, img } from "../data/catalog";
 import catalog from "../data/catalog";
 import { stages, delivery, payments } from "../config/shop";
-import { search, valid } from "../services/catalog";
-import { synchronize, stockOf } from "../services/inventory";
-import { round, stamp, usd, uniq } from "../utils";
-import type { Product, Fields } from "../types";
-function Products({ inventory }: { inventory: boolean }) {
+import { productImage, search, valid } from "../services/catalog";
+import { stockOf } from "../services/inventory";
+import { usd, uniq } from "../utils";
+import type { Product, Fields, Office, Ticket, ShopConfig } from "../types";
+import {
+  Menu,
+  X,
+  LayoutDashboard,
+  Package,
+  Users,
+  Settings,
+  ShoppingBag,
+  Warehouse,
+  Megaphone,
+  LogOut,
+  ArrowUpRight,
+  RefreshCw,
+  FileText,
+  Inbox,
+  ChevronRight,
+  ArrowRight,
+  Wallet,
+  AlertTriangle,
+  CircleCheck,
+  Clock3,
+} from "lucide-react";
+type Save = (
+  action: string,
+  data: Record<string, unknown>,
+  notice?: string,
+) => Promise<boolean>;
+type PanelProps = { save: Save; office: Office };
+function Products({
+  inventory,
+  office,
+  save,
+}: PanelProps & { inventory: boolean }) {
   const s = useShop(),
     [q, Q] = useState(""),
     [edit, E] = useState<Product>(),
@@ -25,7 +59,7 @@ function Products({ inventory }: { inventory: boolean }) {
         (wh === "Alertas" && p.stock <= 3) ||
         (wh === "Agotado" && !p.stock)),
   );
-  function commit(products: Product[], label: string) {
+  async function commit(products: Product[]) {
     if (
       !products.length ||
       !products.every(valid) ||
@@ -33,17 +67,8 @@ function Products({ inventory }: { inventory: boolean }) {
       uniq(products.map((p) => p.id)).length !== products.length
     )
       return s.notify("Revisa los precios, SKU y existencias");
-    if (
-      products.some(
-        (p) =>
-          p.stock <
-          s.cart.filter((x) => x.id === p.id).reduce((a, x) => a + x.qty, 0),
-      )
-    )
-      return s.notify("Hay unidades reservadas en el carrito");
-    s.patch({ products, moves: [stamp() + " · " + label, ...s.moves] });
-    E(undefined);
-    s.notify("Catálogo actualizado");
+    if (await save("catalog", { products }, "Catálogo actualizado"))
+      E(undefined);
   }
   function create(p?: Product) {
     const id = "ALH-" + Date.now();
@@ -62,6 +87,8 @@ function Products({ inventory }: { inventory: boolean }) {
       name: p ? p.name + " (copia)" : "",
       old: undefined,
       date: new Date().toISOString().slice(0, 10),
+      featured: p?.featured ?? false,
+      variants: p?.variants ?? [],
     });
   }
   function changeFamily(product: Product, category: string, sub: string) {
@@ -123,9 +150,7 @@ function Products({ inventory }: { inventory: boolean }) {
           !groups[r.category]?.includes(r.sub) ||
           !r.stock ||
           !/^ALH-[\w-]+$/.test(r.sku) ||
-          !/^\/img\/(?:[0-9]|[1-5]\d|6[0-3])\.webp$|^\/img\/64\.svg$/.test(
-            r.image,
-          )
+          !productImage(r.image)
         )
           throw Error();
         const match = catalog.find(
@@ -162,14 +187,14 @@ function Products({ inventory }: { inventory: boolean }) {
         if (next[i]?.stock === p.stock) p.inventory = next[i].inventory;
         next[i < 0 ? next.length : i] = p;
       }
-      commit(next, "Importación CSV");
+      await commit(next);
     } catch {
       s.notify("CSV inválido. Usa el formato exportado.");
     }
   }
   return (
     <>
-      <div className="row flex-wrap">
+      <div className="row flex-wrap catalogTools">
         <input
           className="grow"
           placeholder="Buscar producto o SKU"
@@ -202,28 +227,44 @@ function Products({ inventory }: { inventory: boolean }) {
       {inventory && (
         <details>
           <summary>Movimientos</summary>
-          {s.moves.length
-            ? s.moves.map((x, i) => <p key={i}>{x}</p>)
-            : "Sin movimientos locales"}
+          {office.moves.length
+            ? office.moves.map((x, i) => <p key={i}>{x}</p>)
+            : "Sin movimientos"}
         </details>
       )}
       <p>
         {list.length} productos · {uniq(list.map((p) => p.brand)).length} marcas
       </p>
-      <div className="scroll">
+      <div className="scroll inventoryTable">
         <table>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Precio</th>
+              <th>Stock y bodega</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
           <tbody>
             {list.slice(0, limit).map((p) => (
               <tr key={p.id}>
                 <td>
-                  {p.name}
-                  <small>
-                    {p.sku} · {p.category}
-                  </small>
+                  <div className="row">
+                    <img width="48" height="48" alt="" src={p.images[0]} />
+                    <div>
+                      {p.name}
+                      <small>
+                        {p.sku} · {p.category}
+                      </small>
+                    </div>
+                  </div>
                 </td>
                 <td>{usd(p.price)}</td>
                 <td>
-                  {p.stock} · {p.warehouse}
+                  <span className={p.stock <= 3 ? "badge warn" : "badge"}>
+                    {p.stock} {p.stock === 1 ? "ud." : "uds."}
+                  </span>{" "}
+                  · {p.warehouse}
                 </td>
                 <td>
                   <div className="row">
@@ -238,10 +279,7 @@ function Products({ inventory }: { inventory: boolean }) {
                             "Retira primero del carrito o cotización",
                           );
                         if (confirm("¿Eliminar " + p.name + "?"))
-                          commit(
-                            s.products.filter((x) => x.id !== p.id),
-                            "Baja " + p.sku,
-                          );
+                          commit(s.products.filter((x) => x.id !== p.id));
                       }}
                     >
                       Eliminar
@@ -264,18 +302,21 @@ function Products({ inventory }: { inventory: boolean }) {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
+              const custom = String(
+                new FormData(e.currentTarget).get("customPhoto") || "",
+              ).trim();
+              if (custom && !productImage(custom))
+                return s.notify("Usa una URL pública de imagen con HTTPS");
               const p = stockOf(
                 {
                   ...edit,
+                  images: custom ? [custom] : edit.images,
                   short: edit.name,
                   old: edit.old && edit.old > edit.price ? edit.old : undefined,
                 },
                 edit.stock,
               );
-              commit(
-                [p, ...s.products.filter((x) => x.id !== p.id)],
-                p.sku + " · " + p.stock + " uds.",
-              );
+              commit([p, ...s.products.filter((x) => x.id !== p.id)]);
             }}
           >
             {Object.entries({
@@ -370,10 +411,26 @@ function Products({ inventory }: { inventory: boolean }) {
                 value={edit.images[0]}
                 onChange={(e) => E({ ...edit, images: [e.target.value] })}
               >
+                {edit.images[0].startsWith("https://") && (
+                  <option value={edit.images[0]}>Foto personalizada</option>
+                )}
                 {Array.from({ length: 65 }, (_, i) => (
                   <option key={i}>{img(i)}</option>
                 ))}
               </select>
+            </label>
+            <label>
+              URL de foto personalizada (opcional)
+              <input
+                type="url"
+                name="customPhoto"
+                placeholder="https://…"
+                maxLength={1024}
+                key={edit.images[0]}
+                defaultValue={
+                  edit.images[0].startsWith("https://") ? edit.images[0] : ""
+                }
+              />
             </label>
             <img width="90" src={edit.images[0]} alt="Vista previa" />
             <label>
@@ -391,103 +448,28 @@ function Products({ inventory }: { inventory: boolean }) {
     </>
   );
 }
-function Integration() {
-  const s = useShop(),
-    [cat, C] = useState(categories[0]),
-    factor = s.factors[cat] ?? 1.24;
-  const list = catalog
-    .filter(
-      (p) =>
-        p.category === cat &&
-        p.warehouse === "Externa" &&
-        s.products.some((x) => x.id === p.id),
-    )
-    .map((p) => ({ ...p, price: round(p.price / 1.24) }));
-  return (
-    <>
-      <p>Intcomex · Conexión simulada sin acceso al proveedor</p>
-      <select value={cat} onChange={(e) => C(e.target.value)}>
-        {categories.map((c) => (
-          <option key={c}>{c}</option>
-        ))}
-      </select>
-      <label>
-        Multiplicador comercial
-        <input
-          type="number"
-          min={1}
-          step=".01"
-          value={factor || ""}
-          onChange={(e) =>
-            s.patch({ factors: { ...s.factors, [cat]: +e.target.value } })
-          }
-        />
-      </label>
-      <button
-        className="btn"
-        onClick={() => {
-          try {
-            const result = synchronize(list, factor);
-            s.patch({
-              products: s.products.map((p) => {
-                const price = result.find((x) => x.id === p.id)?.price;
-                return price ? { ...p, price, old: undefined } : p;
-              }),
-              logs: [
-                stamp() +
-                  " · " +
-                  cat +
-                  " · " +
-                  result.length +
-                  " precios actualizados",
-                ...s.logs,
-              ],
-            });
-            s.notify("Sincronización simulada completa");
-          } catch {
-            s.patch({
-              logs: [stamp() + " · Error de catálogo o precio", ...s.logs],
-            });
-            s.notify("Datos inválidos. Catálogo intacto");
-          }
-        }}
-      >
-        Sincronizar precios
-      </button>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {["SKU", "Costo", "Margen", "Venta", "Stock"].map((k) => (
-                <th key={k}>{k}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td>{p.sku}</td>
-                <td>{usd(p.price)}</td>
-                <td>{factor ? round(100 - 100 / factor) : 0}%</td>
-                <td>{usd(p.price * factor)}</td>
-                <td>{p.stock}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <h3>Historial</h3>
-      {s.logs.map((x, i) => (
-        <p key={i}>{x}</p>
-      ))}
-      <p>Ejemplo de error · Respuesta vacía descartada</p>
-    </>
-  );
-}
-function Config({ marketing }: { marketing: boolean }) {
+function Config({
+  marketing,
+  office,
+  save,
+}: PanelProps & { marketing: boolean }) {
   const s = useShop(),
     [settings, F] = useState(s.settings),
     [banners, B] = useState(s.banners);
+  function apply(
+    values: Partial<ShopConfig & { coupons: Record<string, number> }>,
+  ) {
+    return save("config", {
+      config: {
+        settings: s.settings,
+        banners: s.banners,
+        delivery: s.delivery,
+        payments: s.payments,
+        coupons: office.coupons,
+        ...values,
+      },
+    });
+  }
   const benefits = ["Entrega", "Pago", "Atención", "Garantía"];
   return (
     <>
@@ -499,9 +481,9 @@ function Config({ marketing }: { marketing: boolean }) {
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              s.patch({
+              apply({
                 coupons: {
-                  ...s.coupons,
+                  ...office.coupons,
                   [String(f.get("code")).toUpperCase()]: Number(
                     f.get("percent"),
                   ),
@@ -525,10 +507,24 @@ function Config({ marketing }: { marketing: boolean }) {
             />
             <button className="btn">Crear cupón</button>
           </form>
-          {Object.entries(s.coupons).map(([c, n]) => (
-            <span key={c}>
-              {c} · {n}%
-            </span>
+          {Object.entries(office.coupons).map(([c, n]) => (
+            <div className="row between box" key={c}>
+              <b>
+                {c} · {n}%
+              </b>
+              <button
+                className="link"
+                onClick={() => {
+                  if (confirm("¿Retirar " + c + "?")) {
+                    const coupons = { ...office.coupons };
+                    delete coupons[c];
+                    void apply({ coupons });
+                  }
+                }}
+              >
+                Retirar
+              </button>
+            </div>
           ))}
           <p>
             En Productos → Editar, establece el precio anterior y marca las
@@ -542,8 +538,7 @@ function Config({ marketing }: { marketing: boolean }) {
           e.preventDefault();
           if (!banners.some((b) => b.active))
             return s.notify("Activa al menos un banner");
-          s.patch({ settings, banners });
-          s.notify("Cambios guardados");
+          void apply({ settings, banners });
         }}
       >
         {marketing &&
@@ -664,7 +659,7 @@ function Config({ marketing }: { marketing: boolean }) {
                       next.length &&
                       (!i || next.some((k) => k !== payments[3]))
                     )
-                      s.patch({ [key]: next });
+                      apply({ [key]: next });
                     else s.notify("Conserva una opción válida para entrega");
                   }}
                 />
@@ -676,162 +671,502 @@ function Config({ marketing }: { marketing: boolean }) {
     </>
   );
 }
-const tabs = [
-  "Resumen",
-  "Productos",
-  "Pedidos",
-  "Clientes",
-  "Marketing",
-  "Inventario",
-  "Intcomex",
-  "Configuración",
-];
-export default function Admin() {
-  const s = useShop(),
-    [tab, T] = useState(0),
-    [filter, F] = useState("");
-  const clients = [
+const sections = [
+  ["Resumen", LayoutDashboard],
+  ["Productos", Package],
+  ["Pedidos", ShoppingBag],
+  ["Cotizaciones", FileText],
+  ["Clientes", Users],
+  ["Inventario", Warehouse],
+  ["Marketing", Megaphone],
+  ["Consultas", Inbox],
+  ["Configuración", Settings],
+] as const;
+type Tab = (typeof sections)[number][0];
+function customers(office: Office) {
+  return [
     ...new Map(
-      [...s.users, ...s.orders.map((o) => o.customer)].map((x) => [
-        x.Correo,
-        x,
-      ]),
+      [
+        ...office.orders.map((t) => t.customer),
+        ...office.quotes.map((t) => t.customer),
+        ...office.users,
+      ].map((c) => [c.Correo, c]),
     ).values(),
   ];
-  const sales = s.orders.flatMap((t) => t.items),
-    rank = uniq(sales.map((x) => x.name))
-      .map((name) => ({
-        name,
-        n: sales.filter((x) => x.name === name).reduce((a, x) => a + x.qty, 0),
-      }))
-      .sort((a, b) => b.n - a.n);
+}
+function Overview({ office, go }: { office: Office; go: (tab: Tab) => void }) {
+  const { products } = useShop();
+  const { orders, quotes, inbox } = office;
+  const paid = orders.filter((t) => t.stage >= 1),
+    pending = orders.filter((t) => !t.cancelled && t.stage === 0).length;
+  const alerts = products
+    .filter((p) => p.stock <= 3)
+    .sort((a, b) => a.stock - b.stock);
+  const metrics = [
+    [
+      "Pagos confirmados",
+      usd(paid.reduce((n, t) => n + t.totals.total, 0)),
+      Wallet,
+      paid.length === 1 ? "1 pedido pagado" : paid.length + " pedidos pagados",
+      "Pedidos",
+    ],
+    [
+      "Pedidos",
+      orders.length,
+      ShoppingBag,
+      pending + " por confirmar",
+      "Pedidos",
+    ],
+    [
+      "Clientes",
+      customers(office).length,
+      Users,
+      quotes.length === 1 ? "1 cotización" : quotes.length + " cotizaciones",
+      "Clientes",
+    ],
+    [
+      "Productos",
+      products.length,
+      Package,
+      alerts.length + " con stock bajo",
+      "Inventario",
+    ],
+  ] as const;
   return (
-    <div className="admin">
-      <aside>
-        <Logo />
-        {tabs.map((k, i) => (
-          <button aria-pressed={tab === i} key={k} onClick={() => T(i)}>
-            {k}
+    <>
+      <div className="metrics">
+        {metrics.map(([title, value, Icon, desc, tab]) => (
+          <button className="stat" key={title} onClick={() => go(tab)}>
+            <span className="row between">
+              {title}
+              <Icon />
+            </span>
+            <strong>{value}</strong>
+            <small>{desc}</small>
           </button>
         ))}
-        <Link to="/">Volver a la tienda</Link>
-        <button
-          onClick={() => {
-            if (
-              confirm(
-                "¿Restaurar toda la demostración? Se perderán los cambios locales.",
-              )
-            ) {
-              s.reset();
-              T(0);
-              s.notify("Datos restaurados");
-            }
-          }}
-        >
-          Restaurar datos
-        </button>
-      </aside>
-      <main className="stack" key={tab}>
-        <small>
-          ADMINISTRACIÓN DEMO · Acceso local sin autenticación segura
-        </small>
-        <h1>{tabs[tab]}</h1>
-        {tab === 0 ? (
-          <>
-            <div className="metrics">
-              {Object.entries({
-                Ingresos: usd(s.orders.reduce((a, x) => a + x.totals.total, 0)),
-                Pedidos: s.orders.length,
-                Clientes: clients.length,
-                Productos: s.products.length,
-              }).map(([k, v]) => (
-                <div className="box" key={k}>
-                  {k}
-                  <h2>{v}</h2>
-                </div>
-              ))}
+      </div>
+      <div className="deskColumns">
+        <section className="deskBox">
+          <div className="row between">
+            <h2>Pedidos recientes</h2>
+            <button className="link" onClick={() => go("Pedidos")}>
+              Ver todos <ArrowRight />
+            </button>
+          </div>
+          {orders.slice(0, 5).map((t) => (
+            <button
+              key={t.id}
+              className="deskItem"
+              onClick={() => go("Pedidos")}
+            >
+              <div className="grow">
+                {t.customer.Nombre} {t.customer.Apellido}
+                <small>{t.date}</small>
+              </div>
+              <span className={t.stage ? "badge" : "badge warn"}>
+                {t.cancelled ? "Cancelado" : stages[t.stage]}
+              </span>
+              <b>{usd(t.totals.total)}</b>
+            </button>
+          ))}
+          {!orders.length && (
+            <div className="deskEmpty">
+              <ShoppingBag />
+              <h3>Aún no hay pedidos</h3>
+              <p>Aquí verás las compras que entren por la tienda.</p>
             </div>
-            <div className="box stack">
-              <h2>Ventas simuladas · Más vendidos</h2>
-              {rank.slice(0, 6).map((x) => (
-                <div key={x.name}>
-                  {x.name} · {x.n} uds.
-                  <div
-                    className="bar"
-                    style={{ width: (100 * x.n) / rank[0].n + "%" }}
-                  />
-                </div>
-              ))}
+          )}
+        </section>
+        <section className="deskBox">
+          <h2>Por atender</h2>
+          {(
+            [
+              [Clock3, "Pagos pendientes", pending, "Pedidos"],
+              [AlertTriangle, "Existencias bajas", alerts.length, "Inventario"],
+              [
+                Inbox,
+                "Consultas abiertas",
+                inbox.filter((x) => !x.closed).length,
+                "Consultas",
+              ],
+              [
+                FileText,
+                "Cotizaciones recibidas",
+                quotes.length,
+                "Cotizaciones",
+              ],
+            ] as const
+          ).map(([Icon, k, v, tab]) => (
+            <button className="deskItem" key={k} onClick={() => go(tab)}>
+              <Icon />
+              <span className="grow">{k}</span>
+              <b>{v}</b>
+              <ChevronRight />
+            </button>
+          ))}
+        </section>
+      </div>
+      <div className="deskColumns">
+        <section className="deskBox">
+          <div className="row between">
+            <h2>Estado del inventario</h2>
+            <button className="link" onClick={() => go("Inventario")}>
+              Gestionar <ArrowRight />
+            </button>
+          </div>
+          {(
+            [
+              ["Disponible", products.length - alerts.length],
+              ["Últimas unidades", alerts.filter((p) => p.stock).length],
+              ["Agotado", alerts.filter((p) => !p.stock).length],
+            ] as const
+          ).map(([k, n]) => (
+            <div className="meter" key={k}>
+              <div className="row between">
+                {k}
+                <b>{n}</b>
+              </div>
+              <div>
+                <span style={{ width: (n * 100) / products.length + "%" }} />
+              </div>
             </div>
-            <h3>Alertas de inventario</h3>
-            {s.products
-              .filter((p) => p.stock <= 3)
-              .slice(0, 6)
-              .map((p) => (
-                <button key={p.id} onClick={() => T(5)}>
-                  {p.sku} · {p.name} · {p.stock} uds.
-                </button>
-              ))}
-          </>
-        ) : tab === 1 || tab === 5 ? (
-          <Products inventory={tab === 5} />
-        ) : tab === 6 ? (
-          <Integration />
-        ) : tab === 4 || tab === 7 ? (
-          <Config marketing={tab === 4} />
-        ) : tab === 2 ? (
+          ))}
+        </section>
+        <section className="deskBox">
+          <h2>Más vendidos</h2>
+          {bestSellers(paid).map(([name, n]) => (
+            <div key={name} className="deskItem">
+              <span className="grow">{name}</span>
+              <b>
+                {n} {n === 1 ? "ud." : "uds."}
+              </b>
+            </div>
+          ))}
+          {!paid.length && (
+            <p className="deskHint">
+              Cuando confirmes un pago, aquí aparecerán los productos vendidos.
+            </p>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+function bestSellers(tickets: Ticket[]) {
+  const units = new Map<string, number>();
+  for (const row of tickets.flatMap((t) => t.items))
+    units.set(row.name, (units.get(row.name) || 0) + row.qty);
+  return [...units].sort((a, b) => b[1] - a[1]).slice(0, 4);
+}
+function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
+  const [filter, setFilter] = useState(""),
+    [q, setQ] = useState("");
+  const list = (quotes ? office.quotes : office.orders).filter(
+    (t) =>
+      (!filter || filter === (t.cancelled ? "Cancelado" : stages[t.stage])) &&
+      [t.id, ...Object.values(t.customer)]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <div className="row flex-wrap catalogTools">
+        <input
+          className="grow"
+          placeholder="Número, cliente o correo"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {!quotes && (
+          <select
+            aria-label="Filtrar estado"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">Todos los estados</option>
+            {[...stages, "Cancelado"].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        )}
+      </div>
+      {!list.length && (
+        <p className="deskBox">No hay registros para mostrar.</p>
+      )}
+      {list.map((t) => (
+        <details key={t.id}>
+          <summary>
+            {t.customer.Nombre} {t.customer.Apellido} · {t.id} ·{" "}
+            {quotes ? t.date : t.cancelled ? "Cancelado" : stages[t.stage]} ·{" "}
+            {usd(t.totals.total)}
+          </summary>
+          <div className="stack">
+            <div className="form">
+              {Object.entries(t.customer)
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <small>{k}</small>
+                    {v}
+                  </div>
+                ))}
+            </div>
+            {!quotes && !t.cancelled && (
+              <label>
+                Estado
+                <select
+                  value={t.stage}
+                  onChange={(e) => {
+                    const stage = +e.target.value;
+                    if (
+                      (t.stage === 0 && stage > 1) ||
+                      (t.stage > 0 && stage > t.stage + 1)
+                    )
+                      return useShop
+                        .getState()
+                        .notify("Avanza un estado a la vez.");
+                    if (
+                      (stage !== 1 ||
+                        confirm(
+                          "¿Verificaste el pago de " +
+                            usd(t.totals.total) +
+                            "?",
+                        )) &&
+                      (stage >= t.stage ||
+                        confirm("¿Volver al estado anterior?"))
+                    )
+                      void save("stage", { id: t.id, stage, before: t.stage });
+                  }}
+                >
+                  {stages.map((k, i) => (
+                    <option key={k} disabled={i > t.stage + 1} value={i}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!quotes && !t.cancelled && t.stage === 0 && (
+              <button
+                className="link cancelOrder"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "¿Cancelar este pedido y devolver sus unidades al inventario? Esta acción es definitiva.",
+                    )
+                  )
+                    void save(
+                      "cancel",
+                      { id: t.id },
+                      "Pedido cancelado e inventario actualizado",
+                    );
+                }}
+              >
+                Cancelar y reponer existencias
+              </button>
+            )}
+            <Receipt t={t} />
+          </div>
+        </details>
+      ))}
+    </>
+  );
+}
+
+export default function Admin() {
+  const [open, setOpen] = useState(false);
+  const s = useShop(),
+    [office, O] = useState<Office>(),
+    [tab, T] = useState<Tab>("Resumen"),
+    [busy, B] = useState(false),
+    [error, E] = useState(""),
+    [epoch, bump] = useState(0);
+  async function reload() {
+    B(true);
+    E("");
+    try {
+      O(await refresh(true));
+      bump((x) => x + 1);
+    } catch (err) {
+      E(issue(err));
+    } finally {
+      B(false);
+    }
+  }
+  useEffect(() => {
+    if (s.isAdmin) void reload();
+    else O(undefined);
+  }, [s.isAdmin]);
+  if (!s.isAdmin) return <Access admin />;
+  if (!office)
+    return (
+      <main className="skeleton">
+        <h1>Administración</h1>
+        {error ? (
           <>
-            <select value={filter} onChange={(e) => F(e.target.value)}>
-              <option value="">Todos los estados</option>
-              {stages.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-            {s.orders
-              .filter((t) => !filter || filter === stages[t.stage])
-              .map((t) => (
-                <details key={t.id}>
-                  <summary>
-                    {t.id} · {stages[t.stage]} · {usd(t.totals.total)}
-                  </summary>
-                  <select
-                    aria-label="Estado"
-                    value={t.stage}
-                    onChange={(e) =>
-                      s.patch({
-                        orders: s.orders.map((o) =>
-                          o === t ? { ...o, stage: +e.target.value } : o,
-                        ),
-                      })
-                    }
-                  >
-                    {stages.map((k, i) => (
-                      <option value={i} key={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                  <Receipt t={t} />
-                </details>
-              ))}
+            <p>{error}</p>
+            <button className="btn" onClick={reload}>
+              Reintentar
+            </button>
           </>
         ) : (
-          clients.map((c) => (
-            <details key={c.Correo}>
-              <summary>
-                {c.Nombre} {c.Apellido} · {c.Tipo || "Persona natural"}
-              </summary>
-              <p>
-                {c.Correo} · {c.Teléfono}
-              </p>
-              {s.orders
-                .filter((t) => t.customer.Correo === c.Correo)
-                .map((t) => (
-                  <Receipt key={t.id} t={t} />
-                ))}
-            </details>
-          ))
+          "Cargando panel…"
         )}
+      </main>
+    );
+  const save: Save = async (action, data, notice = "Cambios guardados") => {
+    if (busy) return false;
+    B(true);
+    E("");
+    try {
+      await api(action, { ...data, revision: s.revision });
+      O(await refresh(true));
+      s.notify(notice);
+      return true;
+    } catch (err) {
+      E(issue(err));
+      s.notify(issue(err));
+      if (err instanceof ApiError && [401, 403, 409].includes(err.status)) {
+        try {
+          O(await refresh(true));
+          bump((x) => x + 1);
+        } catch {
+          O(undefined);
+        }
+      }
+      return false;
+    } finally {
+      B(false);
+    }
+  };
+  const props = { office, save };
+  const clients = customers(office);
+  function navigate(name: Tab) {
+    T(name);
+    E("");
+    setOpen(false);
+    window.scrollTo(0, 0);
+  }
+  return (
+    <div className="admin">
+      <aside className={open ? "expanded" : ""}>
+        <Logo />
+        <button
+          className="sectionMenu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? <X /> : <Menu />}
+          {open ? "Cerrar" : "Menú"}
+        </button>
+        <small>ESPACIO DE TRABAJO</small>
+        {sections.map(([name, Icon]) => (
+          <button
+            key={name}
+            aria-pressed={tab === name}
+            onClick={() => navigate(name)}
+          >
+            <Icon />
+            {name}
+          </button>
+        ))}
+        <Link className="row adminBack" to="/">
+          <ArrowUpRight />
+          Ver tienda
+        </Link>
+        <button onClick={logout}>
+          <LogOut />
+          Cerrar sesión
+        </button>
+      </aside>
+      <main>
+        <div className="deskHead row between">
+          <div>
+            <small>ALHEIR &nbsp; / &nbsp; ADMINISTRACIÓN</small>
+            <h1>{tab}</h1>
+          </div>
+          <div className="row">
+            <button
+              className="syncButton"
+              disabled={busy}
+              title="Actualizar panel"
+              onClick={reload}
+            >
+              <RefreshCw />
+            </button>
+            <span className="avatar" title={s.user?.Correo}>
+              {s.user?.Correo[0].toUpperCase()}
+            </span>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <div className="stack deskContent" key={tab + epoch} inert={busy}>
+          {tab === "Resumen" ? (
+            <Overview office={office} go={navigate} />
+          ) : tab === "Productos" || tab === "Inventario" ? (
+            <Products {...props} inventory={tab === "Inventario"} />
+          ) : tab === "Marketing" || tab === "Configuración" ? (
+            <Config {...props} marketing={tab === "Marketing"} />
+          ) : tab === "Pedidos" || tab === "Cotizaciones" ? (
+            <Documents {...props} quotes={tab === "Cotizaciones"} />
+          ) : tab === "Consultas" ? (
+            <>
+              {!office.inbox.length && (
+                <div className="deskBox">No hay consultas todavía.</div>
+              )}
+              {office.inbox.map((m) => (
+                <section className="deskBox stack" key={m.id}>
+                  <div className="row between">
+                    <h3>{m.topic}</h3>
+                    <span className={m.closed ? "badge" : "badge warn"}>
+                      {m.closed ? "Resuelta" : "Pendiente"}
+                    </span>
+                  </div>
+                  <small>
+                    {m.email} · {new Date(m.date).toLocaleString("es-PA")}
+                  </small>
+                  <p style={{ whiteSpace: "pre-line" }}>{m.text}</p>
+                  <button
+                    className="link"
+                    onClick={() =>
+                      save("resolve", { id: m.id, closed: !m.closed })
+                    }
+                  >
+                    <CircleCheck />
+                    {m.closed ? "Reabrir" : "Marcar resuelta"}
+                  </button>
+                </section>
+              ))}
+            </>
+          ) : (
+            <>
+              {!clients.length && (
+                <div className="deskBox">Aún no hay clientes registrados.</div>
+              )}
+              {clients.map((c) => (
+                <details key={c.Correo}>
+                  <summary>
+                    {c.Nombre} {c.Apellido} · {c.Correo}
+                  </summary>
+                  <p>
+                    {c.Teléfono} · {c.Tipo || "Persona natural"}
+                  </p>
+                  {office.orders
+                    .filter((t) => t.customer.Correo === c.Correo)
+                    .map((t) => (
+                      <Receipt key={t.id} t={t} />
+                    ))}
+                </details>
+              ))}
+            </>
+          )}
+        </div>
       </main>
     </div>
   );

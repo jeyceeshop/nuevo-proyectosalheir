@@ -139,7 +139,7 @@ export default function Catalog() {
           </Modal>
         )}
         <div>
-          <div className="row between flex-wrap mb-4">
+          <div className="row between flex-wrap mb-4 resultsBar">
             <button className="mobile" onClick={() => P(true)}>
               <SlidersHorizontal />
               Filtros
@@ -195,7 +195,7 @@ export default function Catalog() {
           ) : (
             <Empty text="Sin resultados. Prueba otra marca o quita filtros." />
           )}
-          <div className="tabs mt-5">
+          <div className="tabs mt-5 pagination">
             {Array.from({ length: total }, (_, i) => (
               <button
                 key={i}

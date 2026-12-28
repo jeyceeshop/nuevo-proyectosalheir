@@ -80,7 +80,7 @@ export default function ProductPage() {
           </Link>
           <h1>{p.name}</h1>
           <small>
-            SKU {p.sku} · MPN {p.mpn} · Demostración
+            SKU {p.sku} · MPN {p.mpn}
           </small>
           <Price p={p} />
           {p.old && <b>Ahorras {usd(p.old - p.price)}</b>}
@@ -163,10 +163,10 @@ export default function ProductPage() {
             >
               Solicitar cotización
             </button>
-            <button onClick={() => M("WhatsApp · Demostración")}>
+            <Link className="row" to="/contacto">
               <MessageCircle />
-              WhatsApp
-            </button>
+              Consultar al equipo
+            </Link>
           </div>
         </div>
       </div>
@@ -219,14 +219,8 @@ export default function ProductPage() {
         <Modal center title={modal} close={() => M("")}>
           {modal === "Vista ampliada" ? (
             <img className="w-full" src={p.images[pic]} alt={p.name} />
-          ) : modal === "Compartir" ? (
-            <input readOnly value={location.href} />
           ) : (
-            <p>
-              Hola, quisiera consultar por {p.name} ({p.sku}).
-              <br />
-              Vista previa de prueba. No se enviará ningún mensaje.
-            </p>
+            <input readOnly value={location.href} />
           )}
         </Modal>
       )}

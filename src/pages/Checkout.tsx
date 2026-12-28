@@ -1,20 +1,30 @@
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
-import { useShop } from "../state/store";
-import { ticket } from "../services/orders";
-import { simulate } from "../services/payments";
-import { stockOf } from "../services/inventory";
+import { useShop, refresh } from "../state/store";
+import { api, ApiError, issue } from "../services/api";
+
 import { useTotals } from "../hooks/useTotals";
 import { contact, company, schema, Form } from "../components/Forms";
 import { Page, Empty } from "../components/common";
 import { Lines, Amounts } from "../components/Cart";
 import { pdf } from "../services/pdf";
 import { stages, payments } from "../config/shop";
-import { usd, stamp } from "../utils";
+import { usd } from "../utils";
 import type { Fields, Ticket } from "../types";
 import geo from "../data/panama.json";
 import { search } from "../services/catalog";
+function requestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (n, i) =>
+      ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0"),
+  ).join("");
+}
 const cities: Record<string, Record<string, string[]>> = geo;
 export function Receipt({ t }: { t: Ticket }) {
   const order = !t.id.startsWith("COT");
@@ -24,22 +34,24 @@ export function Receipt({ t }: { t: Ticket }) {
       <p>
         {t.date} · {t.customer["Razón social"] || t.customer.Nombre}
       </p>
-      {order && (
-        <>
-          <div className="stages">
-            {stages.map((k, i) => (
-              <span className={t.stage >= i ? "done" : ""} key={k}>
-                {k}
-              </span>
-            ))}
-          </div>
-          <b>
-            {stages[t.stage]} · {t.customer.Pago}
-          </b>
-          <p>
-            {t.customer.Entrega} · Estimación de prueba de 2 a 4 días hábiles
-          </p>
-        </>
+      {t.cancelled ? (
+        <b>Pedido cancelado</b>
+      ) : (
+        order && (
+          <>
+            <div className="stages">
+              {stages.map((k, i) => (
+                <span className={t.stage >= i ? "done" : ""} key={k}>
+                  {k}
+                </span>
+              ))}
+            </div>
+            <b>
+              {stages[t.stage]} · {t.customer.Pago}
+            </b>
+            <p>{t.customer.Entrega} · Fecha por confirmar</p>
+          </>
+        )
       )}
       {t.items.map((x) => (
         <div className="row between" key={x.id + x.variant}>
@@ -49,43 +61,86 @@ export function Receipt({ t }: { t: Ticket }) {
       ))}
       <Amounts v={t.totals} />
       <button className="btn" onClick={() => pdf(t)}>
-        Descargar PDF de demostración
+        Descargar resumen PDF
       </button>
     </section>
   );
 }
 export function Tracking() {
   const { id } = useParams(),
-    s = useShop(),
-    [code, C] = useState(id || ""),
-    [ref, R] = useState(id);
-  const item = s.orders.find((t) => t.id === ref);
+    s = useShop();
+  const [status, setStatus] =
+      useState<Pick<Ticket, "id" | "date" | "stage" | "cancelled">>(),
+    [error, setError] = useState("");
+  const item = id ? s.orders.find((t) => t.id === id) : undefined;
   return (
     <Page title={id ? "Confirmación de pedido" : "Seguimiento de pedidos"}>
       <div className="narrow stack">
-        {!id && (
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              R(code.trim().toUpperCase());
-            }}
-          >
-            <input
-              required
-              aria-label="Número de pedido"
-              placeholder="Ejemplo PA-1000"
-              value={code}
-              onChange={(e) => C(e.target.value)}
-            />
-            <button className="btn">Consultar</button>
-          </form>
-        )}
-        <p>Simulación local · No se realizó ningún cobro.</p>
         {item ? (
-          <Receipt t={item} />
+          <>
+            {!item.cancelled && item.stage === 0 && (
+              <div className="notice">
+                Pedido registrado. El pago se coordina por separado.
+              </div>
+            )}
+            <Receipt t={item} />
+          </>
         ) : (
-          ref && <p>Pedido no encontrado en este navegador.</p>
+          <>
+            <form
+              className="box stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setStatus(undefined);
+                setError("");
+                try {
+                  setStatus(
+                    await api(
+                      "track",
+                      Object.fromEntries(new FormData(e.currentTarget)),
+                    ),
+                  );
+                } catch (err) {
+                  setError(issue(err));
+                }
+              }}
+            >
+              <h2>Consulta el estado de tu pedido</h2>
+              <label>
+                Número de pedido
+                <input
+                  required
+                  name="id"
+                  placeholder="PA-…"
+                  defaultValue={id}
+                />
+              </label>
+              <label>
+                Correo de la compra
+                <input
+                  type="email"
+                  required
+                  name="email"
+                  defaultValue={s.user?.Correo}
+                />
+              </label>
+              <button className="btn">Consultar</button>
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+            </form>
+            {status && (
+              <div className="notice stack">
+                <b>
+                  {status.id} ·{" "}
+                  {status.cancelled ? "Cancelado" : stages[status.stage]}
+                </b>
+                <p>{status.date}</p>
+              </div>
+            )}
+          </>
         )}
         <Link className="link" to="/catalogo">
           Seguir comprando
@@ -97,6 +152,7 @@ export function Tracking() {
 export function Business() {
   const s = useShop(),
     [q, Q] = useState(""),
+    [nonce, newNonce] = useState(() => requestId()),
     v = useTotals(true);
   return (
     <Page title="Ventas corporativas">
@@ -146,18 +202,20 @@ export function Business() {
         <div className="box">
           <Form
             fields={[...contact, ...company, "Necesidades específicas"]}
-            save={(v2) => {
+            save={async (v2) => {
               if (!s.quote.length) {
                 s.notify("Agrega productos antes de cotizar");
                 return false;
               }
-              s.patch({
-                quotes: [
-                  ticket("COT", v2, s.quote, s.products, v),
-                  ...s.quotes,
-                ],
-                quote: [],
+              await api("quote", {
+                customer: v2,
+                lines: s.quote,
+                nonce,
+                expectedTotal: v.total,
               });
+              newNonce(requestId());
+              s.patch({ quote: [] });
+              await refresh();
               s.notify("Cotización guardada");
             }}
             button="Guardar cotización"
@@ -174,7 +232,10 @@ export function Business() {
 export default function Checkout() {
   const s = useShop(),
     nav = useNavigate(),
-    [step, S] = useState(0);
+    [step, S] = useState(0),
+    [nonce] = useState(() => requestId()),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
   const {
     register,
     watch,
@@ -211,7 +272,7 @@ export default function Checkout() {
     "Información personal",
     "Facturación",
     "Entrega",
-    "Pago simulado",
+    "Forma de pago",
     "Confirmación",
   ];
   const fields = [
@@ -248,6 +309,8 @@ export default function Checkout() {
   ];
   if (!s.cart.length) return <Empty text="Tu carrito está vacío" />;
   async function submit() {
+    if (busy) return;
+    setError("");
     if (!(await trigger(fields[step], { shouldFocus: true }))) return;
     if (step < 3) {
       S(step + 1);
@@ -257,31 +320,33 @@ export default function Checkout() {
     const customer = Object.fromEntries(
       fields.flat().map((k) => [k, getValues(k)]),
     );
-    if (!opts.Pago.includes(customer.Pago) || !simulate(customer.Pago, v.total))
-      return s.notify("Selecciona un pago válido");
-    const order = ticket("PA", customer, s.cart, s.products, v);
-    const products = s.products.map((p) => {
-      const n = s.cart
-        .filter((x) => x.id === p.id)
-        .reduce((a, x) => a + x.qty, 0);
-      return n ? stockOf(p, p.stock - n) : p;
-    });
-    if (products.some((p) => p.stock < 0))
-      return s.notify("Revisa la disponibilidad en tu carrito");
-    s.patch({
-      orders: [order, ...s.orders],
-      products,
-      cart: [],
-      coupon: "",
-      moves: [stamp() + " · Salida " + order.id, ...s.moves],
-    });
-    nav("/confirmacion/" + order.id, { replace: true });
+    setBusy(true);
+    try {
+      const { id } = await api<{ id: string }>("order", {
+        customer,
+        lines: s.cart,
+        coupon: s.coupon,
+        nonce,
+        expectedTotal: v.total,
+      });
+      s.patch({ cart: [], coupon: "", couponPercent: 0 });
+      await refresh().catch(() =>
+        s.notify("Pedido registrado. Anota el número de confirmación."),
+      );
+      nav("/confirmacion/" + id, { replace: true });
+    } catch (err) {
+      setError(issue(err));
+      if (err instanceof ApiError && err.status === 409)
+        await refresh().catch(() => {});
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <Page title="Finalizar compra">
       <div className="notice">
-        Compra de demostración · Usa datos ficticios. No se procesan pagos ni
-        envíos.
+        Al confirmar, guardaremos el pedido y reservaremos las unidades. El pago
+        se coordina por separado.
       </div>
       <div className="stages">
         {steps.map((k, i) => (
@@ -295,22 +360,19 @@ export default function Checkout() {
           <h2>{steps[step]}</h2>
           {!step && !s.user && (
             <p>
-              Compra como invitado o{" "}
-              <button
-                className="link"
-                onClick={() => {
-                  s.patch({ user: s.users[0] });
-                  Object.entries(s.users[0]).forEach(([k, v]) =>
-                    setValue(k, v),
-                  );
-                }}
-              >
-                usar cuenta demo
-              </button>
+              Continúa como invitado o{" "}
+              <Link className="link" to="/cuenta">
+                inicia sesión
+              </Link>
             </p>
           )}
           {step === 3 && (
-            <p>Selecciona un método ficticio. No ingreses datos bancarios.</p>
+            <p>Selecciona cómo prefieres pagar. No ingreses datos bancarios.</p>
+          )}
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
           )}
           <form
             className="form"
@@ -367,8 +429,16 @@ export default function Checkout() {
                   Anterior
                 </button>
               )}
-              <button className="btn" type="submit">
-                {step === 3 ? "Confirmar pedido simulado" : "Continuar"}
+              <button
+                className="btn"
+                type="submit"
+                disabled={busy || !s.online}
+              >
+                {busy
+                  ? "Guardando…"
+                  : step === 3
+                    ? "Confirmar pedido"
+                    : "Continuar"}
               </button>
             </div>
           </form>

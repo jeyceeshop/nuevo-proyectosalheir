@@ -14,6 +14,15 @@ async function load(p: Page, url: string) {
   await p.goto(url);
   await p.locator("main h1").first().waitFor();
 }
+async function staff(p: Page) {
+  await load(p, "/admin");
+  if (await p.getByLabel("Contraseña").count()) {
+    await p.getByLabel("Correo", { exact: true }).fill("operador@example.test");
+    await p.getByLabel("Contraseña").fill(process.env.PLAYWRIGHT_PASSWORD!);
+    await p.getByRole("button", { name: "Entrar", exact: true }).click();
+  }
+  await p.getByRole("heading", { name: "Resumen", exact: true }).waitFor();
+}
 async function shot(p: Page, name: string) {
   await p.evaluate(() => document.fonts.ready);
   await p.screenshot({
@@ -105,9 +114,16 @@ for (const width of [390, 1440])
     await p.getByText(/Quitar cupón/).waitFor();
     await shot(p, "carrito" + width);
     await p.locator("main a").filter({ hasText: "Finalizar compra" }).click();
-    await p.getByText("usar cuenta demo").waitFor();
+    await p.getByLabel("Nombre", { exact: true }).waitFor();
     await shot(p, "checkout" + width);
-    await p.getByText("usar cuenta demo").click();
+    for (const [name, value] of Object.entries({
+      Nombre: "Alex",
+      Apellido: "Ejemplo",
+      Correo: "alex@example.com",
+      Teléfono: "60000000",
+      Documento: "8-000-0000",
+    }))
+      await p.getByLabel(name, { exact: true }).fill(value);
     const next = p.getByRole("button", { name: "Continuar", exact: true });
     await next.click();
     await p.getByLabel("Dirección de facturación").fill("Calle Demo");
@@ -126,31 +142,54 @@ for (const width of [390, 1440])
     }
     await next.click();
     await p.locator('[name="Pago"]').selectOption("Yappy");
-    await p.getByText("Confirmar pedido simulado").click();
+    await p.getByText("Confirmar pedido").click();
     await expect(p.getByText("Confirmación de pedido").last()).toBeVisible();
     await expect(p.getByText("ITBMS (7 %)")).toContainText("$42.84");
     await expect(
       p.getByText(width === 1440 ? "$659.83" : "$654.83"),
     ).toBeVisible();
     const download = p.waitForEvent("download");
-    await p.getByText("Descargar PDF de demostración").click();
+    await p.getByText("Descargar resumen PDF").click();
     expect((await download).suggestedFilename()).toMatch(/pdf$/);
     await load(p, "/favoritos");
     await expect(p.locator(".card")).toHaveCount(1);
     await load(p, "/comparar");
     await expect(p.locator("table")).toBeVisible();
-    await load(p, "/admin");
+    await staff(p);
+    await p
+      .locator("aside")
+      .getByRole("button", { name: "Pedidos", exact: true })
+      .click();
+    const ticket = p.locator("main details").first();
+    await ticket.locator("summary").click();
+    p.once("dialog", (d) => d.accept());
+    if (width === 1440) {
+      await ticket.locator("button.cancelOrder").click();
+      await expect(ticket.locator("summary")).toContainText("Cancelado");
+    } else {
+      await ticket.locator("select").selectOption("1");
+      await expect(ticket.locator("summary")).toContainText("Pago confirmado");
+    }
+    await p
+      .locator("aside")
+      .getByRole("button", { name: "Resumen", exact: true })
+      .click();
+    await expect(p.locator(".stat").first()).toContainText("$654.83");
+    await p.getByRole("status").waitFor({ state: "hidden" });
     await shot(p, "admin" + width);
   });
 test("administración y cotizaciones", async ({ page: p }) => {
-  await load(p, "/admin");
-  await p.getByRole("button", { name: "Productos" }).click();
+  await staff(p);
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
   await p.getByText("Editar", { exact: true }).first().click();
   await p.getByLabel("Precio", { exact: true }).fill("520");
   await p.getByText("Guardar producto").click();
+  await p.locator("dialog").waitFor({ state: "hidden" });
   await p.getByText("Marketing", { exact: true }).click();
+  const title = await p.getByLabel("Título").first().inputValue();
   await p.getByLabel("Título").first().fill("Campaña de prueba");
   await p.getByText("Guardar cambios").click();
+  await expect(p.getByRole("status")).toHaveText("Cambios guardados");
   await load(p, "/");
   await expect(p.locator("h1")).toHaveText("Campaña de prueba");
   await load(p, "/producto/ALH-1001");
@@ -170,7 +209,17 @@ test("administración y cotizaciones", async ({ page: p }) => {
   ].entries())
     await fields.nth(i).fill(v);
   await p.getByText("Guardar cotización").click();
-  await expect(p.getByText("Descargar PDF de demostración")).toBeVisible();
+  await expect(p.getByText("Descargar resumen PDF")).toBeVisible();
+  await staff(p);
+  await p.getByText("Marketing", { exact: true }).click();
+  await p.getByLabel("Título").first().fill(title);
+  await p.getByText("Guardar cambios").click();
+  await expect(p.getByRole("status")).toHaveText("Cambios guardados");
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
+  await p.getByText("Editar", { exact: true }).first().click();
+  await p.getByLabel("Precio", { exact: true }).fill("679.99");
+  await p.getByText("Guardar producto").click();
+  await p.locator("dialog").waitFor({ state: "hidden" });
 });
 test("imágenes, menú y contenido inferior", async ({ page: p }) => {
   await load(p, "/");
@@ -212,18 +261,20 @@ test("imágenes, menú y contenido inferior", async ({ page: p }) => {
     fullPage: true,
   });
 });
-test("inventario, CSV, cupón y restauración", async ({ page: p }) => {
-  await load(p, "/admin");
-  await p.getByRole("button", { name: "Intcomex" }).click();
-  await p.getByLabel("Multiplicador comercial").fill("1.35");
-  await p.getByText("Sincronizar precios").click();
-  await expect(p.getByText(/precios actualizados/)).toBeVisible();
-  await p.getByRole("button", { name: "Productos" }).click();
+test("inventario, CSV, cupón y cierre de sesión", async ({ page: p }) => {
+  await staff(p);
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
   const csv = p.waitForEvent("download");
   await p.getByText("Exportar CSV").click();
   const file = await (await csv).path();
   await p.locator("input[type=file]").setInputFiles(file);
   await expect(p.getByRole("status")).toHaveText("Catálogo actualizado");
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
+  await p.getByPlaceholder("Buscar producto o SKU").fill("ALH-1001");
+  await p.getByText("Editar", { exact: true }).first().click();
+  await p.getByLabel("Precio", { exact: true }).fill("679.99");
+  await p.getByText("Guardar producto").click();
+  await p.locator("dialog").waitFor({ state: "hidden" });
   await load(p, "/producto/ALH-1001");
   await p.getByRole("button", { name: "Agregar al carrito" }).first().click();
   const d = p.locator("dialog");
@@ -232,16 +283,16 @@ test("inventario, CSV, cupón y restauración", async ({ page: p }) => {
   await d.getByText("Aplicar").click();
   await expect(d.getByText("ITBMS (7 %)")).toContainText("$90.44");
   await expect(d.getByText("$1,382.42")).toBeVisible();
-  await load(p, "/admin");
-  p.once("dialog", (d) => d.accept());
-  await p.getByText("Restaurar datos").click();
+  await staff(p);
+  await p.getByText("Cerrar sesión").click();
+  await expect(p.getByLabel("Contraseña")).toBeVisible();
   await load(p, "/carrito");
   await expect(p.getByText("Tu carrito está vacío")).toBeVisible();
 });
 
 test("crear, duplicar y eliminar en administración", async ({ page: p }) => {
-  await load(p, "/admin");
-  await p.getByRole("button", { name: "Productos" }).click();
+  await staff(p);
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
   await p.getByText("Crear producto").click();
   const d = p.locator("dialog");
   await d.getByLabel("Nombre", { exact: true }).fill("Monitor de ensayo");
@@ -252,10 +303,12 @@ test("crear, duplicar y eliminar en administración", async ({ page: p }) => {
     .getByRole("combobox", { name: "Subcategoría", exact: true })
     .selectOption("Monitores");
   await d.getByText("Guardar producto").click();
+  await d.waitFor({ state: "hidden" });
   await p.getByText("Duplicar").first().click();
   await d.getByText("Guardar producto").click();
+  await d.waitFor({ state: "hidden" });
   await p.reload();
-  await p.getByRole("button", { name: "Productos" }).click();
+  await p.getByRole("button", { name: "Productos", exact: true }).click();
   await expect(
     p.getByText("Monitor de ensayo (copia)", { exact: false }),
   ).toBeVisible();
@@ -345,4 +398,47 @@ test("Nosotros está en el menú principal y al abrir el menú móvil", async ({
   await link.click();
   await expect(page).toHaveURL(/\/nosotros$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+test("un cliente solicita ayuda y el equipo resuelve su consulta desde el móvil", async ({
+  page: p,
+  browser,
+}) => {
+  await load(p, "/cuenta");
+  await p.getByRole("button", { name: "Crear una cuenta" }).click();
+  const form = p.locator(".accessCard form");
+  for (const [k, v] of Object.entries({
+    Nombre: "Julia",
+    Apellido: "García",
+    Correo: "julia@example.test",
+    Teléfono: "65553322",
+    Contraseña: "Clave de prueba 1221",
+  }))
+    await form.getByLabel(k, { exact: true }).fill(v);
+  await form.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(p.locator("h1")).toHaveText("Hola, Julia");
+  await p.getByRole("button", { name: "Soporte", exact: true }).click();
+  await p.getByLabel("Asunto", { exact: true }).fill("Garantía");
+  await p.getByLabel("Mensaje", { exact: true }).fill("Consulta de accesorios");
+  await p.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(p.getByText("Datos guardados correctamente.")).toBeVisible();
+  const operator = await browser.newPage({
+    viewport: { width: 390, height: 850 },
+  });
+  await staff(operator);
+  await operator.getByRole("button", { name: "Menú", exact: true }).click();
+  await operator
+    .getByRole("button", { name: "Consultas", exact: true })
+    .click();
+  await expect(operator.getByText(/Consulta de accesorios/)).toBeVisible();
+  await operator
+    .getByRole("button", { name: "Marcar resuelta" })
+    .first()
+    .click();
+  await expect(
+    operator.getByRole("button", { name: "Reabrir" }).first(),
+  ).toBeVisible();
+  await operator.close();
+  await load(p, "/cuenta");
+  await p.getByRole("button", { name: "Notificaciones" }).click();
+  await expect(p.getByText("Soporte · Resuelta")).toBeVisible();
 });

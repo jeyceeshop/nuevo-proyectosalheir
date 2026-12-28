@@ -73,4 +73,4 @@ export const stages = [
   "En camino",
   "Entregado",
 ];
-export const adminEnabled = import.meta.env.VITE_ADMIN !== "false";
+export const adminEnabled = import.meta.env?.VITE_ADMIN !== "false";

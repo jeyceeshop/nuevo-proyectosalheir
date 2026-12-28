@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Headphones,
   Truck,
@@ -305,26 +305,26 @@ export function Header() {
         </nav>
       </header>
       <div className="bottom mobile">
-        <Link to="/">
+        <NavLink to="/">
           <House />
           Inicio
-        </Link>
+        </NavLink>
         <button onClick={menu}>
           <LayoutGrid />
           Categorías
         </button>
-        <Link to="/favoritos">
+        <NavLink to="/favoritos">
           <Heart />
           Favoritos
-        </Link>
-        <Link to="/carrito">
+        </NavLink>
+        <NavLink to="/carrito">
           <ShoppingCart />
           Carrito ({count})
-        </Link>
-        <Link to="/cuenta">
+        </NavLink>
+        <NavLink to="/cuenta">
           <UserRound />
           Mi cuenta
-        </Link>
+        </NavLink>
       </div>
       {s.panel === "menu" && (
         <Modal title="Categorías" close={() => s.patch({ panel: "" })}>

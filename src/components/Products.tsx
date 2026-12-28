@@ -92,8 +92,13 @@ export function Card({ p }: { p: Product }) {
           {p.name}
         </Link>
         <Price p={p} />
-        <div className="stock">
-          {p.inventory} · Bodega {p.warehouse.toLowerCase()}
+        <div
+          className={"stock " + (!p.stock ? "out" : p.stock <= 3 ? "low" : "")}
+        >
+          {p.inventory}
+          {p.stock > 0 && p.inventory !== "Bodega externa"
+            ? " · Bodega " + p.warehouse.toLowerCase()
+            : ""}
         </div>
         <Buy p={p} />
       </div>

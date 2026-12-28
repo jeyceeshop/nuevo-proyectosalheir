@@ -5,7 +5,7 @@ export function useTotals(quote = false, home = false) {
   return totals(
     quote ? s.quote : s.cart,
     s.products,
-    quote ? 0 : s.coupons[s.coupon] || 0,
+    quote ? 0 : s.couponPercent,
     home ? +s.settings.Envío : 0,
     +s.settings.Impuesto,
   );
