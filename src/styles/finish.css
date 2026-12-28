@@ -669,6 +669,12 @@ body:has(.staff) {
 }
 .admin aside .logo {
   margin: 0 0 10px;
+  padding-inline: 4px;
+  justify-content: center;
+}
+.admin aside .logo span {
+  font-size: 28px;
+  overflow-wrap: break-word;
 }
 .admin aside > small {
   font-size: 10px;
