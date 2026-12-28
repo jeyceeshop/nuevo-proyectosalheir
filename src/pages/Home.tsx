@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   ArrowUpRight,
 } from "lucide-react";
-import { categories, img } from "../data/catalog";
+import { categories } from "../data/catalog";
 import { articles } from "../data/content";
 import { path, uniq } from "../utils";
 import { useShop } from "../state/store";
@@ -29,19 +29,19 @@ function Hero() {
     b = active[i];
   useEffect(() => {
     if (!paused && !reduced && active.length) {
-      const t = setTimeout(() => set(i + 1), 9500);
+      const t = setTimeout(() => set(i + 1), 12000);
       return () => clearTimeout(t);
     }
   }, [paused, reduced, i, active.length]);
   if (!b) return null;
-  const first = b.img.includes("hero");
+  const first = b.img === "/img/hero.webp";
   function next(d: number) {
     set((i + d + active.length) % active.length);
   }
   return (
     <section
       aria-label="Campañas"
-      className={"hero " + (first ? "ice" : "dark")}
+      className={first ? "hero heroLaptop" : "hero"}
       onTouchStart={(e) => (start.current = e.touches[0].clientX)}
       onTouchEnd={(e) => {
         const d = start.current - e.changedTouches[0].clientX;
@@ -57,12 +57,12 @@ function Hero() {
             src={b.img}
             alt=""
             fetchPriority="high"
-            width="1983"
-            height="793"
+            width="2172"
+            height="724"
           />
         </picture>
         <div className="wrap">
-          <div className="copy">
+          <div className="heroCopy">
             <div className="eyebrow">{b.tag}</div>
             <h1>
               {b.title === "Tecnología que impulsa tus ideas." ? (
@@ -87,38 +87,42 @@ function Hero() {
           </div>
         </div>
       </div>
-      <button
-        className="prev"
-        title="Campaña anterior"
-        onClick={() => next(-1)}
-      >
-        <ChevronLeft />
-      </button>
-      <button
-        className="next"
-        title="Siguiente campaña"
-        onClick={() => next(1)}
-      >
-        <ChevronRight />
-      </button>
-      <div className="dots">
-        {active.map((x, n) => (
-          <button
-            aria-label={"Campaña " + (n + 1)}
-            className={n === i ? "on" : ""}
-            key={x.title + n}
-            onClick={() => set(n)}
-          />
-        ))}
-        {!reduced && (
-          <button
-            title={paused ? "Reproducir" : "Pausar"}
-            onClick={() => P(!paused)}
-          >
-            {paused ? <Play /> : <Pause />}
-          </button>
-        )}
-      </div>
+      {active.length > 1 && (
+        <div className="wrap heroControls row between">
+          <div className="row">
+            <span aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+            <div className="steps">
+              {active.map((x, n) => (
+                <button
+                  aria-label={"Campaña " + (n + 1)}
+                  aria-current={n === i ? "true" : undefined}
+                  key={x.title + n}
+                  onClick={() => set(n)}
+                />
+              ))}
+            </div>
+            <span aria-hidden="true">
+              {String(active.length).padStart(2, "0")}
+            </span>
+            {!reduced && (
+              <button
+                title={paused ? "Reproducir" : "Pausar"}
+                onClick={() => P(!paused)}
+              >
+                {paused ? <Play /> : <Pause />}
+              </button>
+            )}
+          </div>
+          <div className="row heroArrows">
+            <button title="Campaña anterior" onClick={() => next(-1)}>
+              <ChevronLeft />
+            </button>
+            <button title="Siguiente campaña" onClick={() => next(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -240,7 +244,12 @@ export default function Home() {
           {categories.slice(0, 8).map((c, i) => (
             <Link key={c} to={path(c)}>
               <div>
-                <img width="135" height="135" src={img(i)} alt="" />
+                <img
+                  width="135"
+                  height="135"
+                  src={`/img/categoria-${i}.webp`}
+                  alt=""
+                />
               </div>
               {c}
             </Link>
@@ -276,11 +285,7 @@ function Showcase() {
           "Todo para tu smartphone",
         ].map((t, i) => (
           <Link to={path(["Oficina", "Gaming", "Celulares"][i])} key={t}>
-            <img
-              loading="lazy"
-              src={["/img/b3.webp", "/img/b1.webp", img(52)][i]}
-              alt=""
-            />
+            <img loading="lazy" src={`/img/ambiente-${i}.webp`} alt="" />
             <h2>
               {t}
               <ArrowRight />
@@ -319,7 +324,7 @@ function Showcase() {
           .sort((a, b) => b.date.localeCompare(a.date))
           .slice(0, 10)}
       />
-      <section className="corp">
+      <section className="corp homeBusiness">
         <div className="wrap">
           <div className="eyebrow">Alheir empresas</div>
           <h2>Soluciones para tu empresa</h2>
@@ -334,7 +339,12 @@ function Showcase() {
       </section>
       <Recommended />
       <section className="wrap blockSpace">
-        <h2>Blog tecnológico</h2>
+        <div className="row between">
+          <h2>Blog tecnológico</h2>
+          <Link to="/blog" className="link">
+            Ver blog <ArrowRight />
+          </Link>
+        </div>
         <Blog />
       </section>
     </>

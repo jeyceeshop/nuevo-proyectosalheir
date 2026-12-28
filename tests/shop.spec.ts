@@ -330,3 +330,19 @@ test("Nosotros muestra la trayectoria, el equipo y los accesos a la tienda", asy
   await about.getByRole("link", { name: "Explorar tienda" }).last().click();
   await expect(p).toHaveURL(/\/catalogo$/);
 });
+
+test("Nosotros está en el menú principal y al abrir el menú móvil", async ({
+  page,
+}) => {
+  await load(page, "/");
+  await page.locator("nav").getByRole("link", { name: "Nosotros" }).click();
+  await expect(page).toHaveURL(/\/nosotros$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await load(page, "/");
+  await page.getByTitle("Menú", { exact: true }).click();
+  const link = page.getByRole("dialog").getByRole("link", { name: "Nosotros" });
+  await expect(link).toBeInViewport();
+  await link.click();
+  await expect(page).toHaveURL(/\/nosotros$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

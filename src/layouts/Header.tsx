@@ -87,7 +87,7 @@ function Finder() {
       <input
         aria-label="Buscar productos"
         value={q}
-        placeholder="Buscar productos, marcas o modelos..."
+        placeholder="Buscar productos o marcas…"
         autoComplete="off"
         onFocus={() => S(true)}
         onChange={(e) => {
@@ -193,6 +193,7 @@ export function Header() {
       </Link>
       <Link to="/marcas">Marcas</Link>
       <Link to="/empresas">Empresas</Link>
+      <Link to="/nosotros">Nosotros</Link>
     </>
   );
   return (
@@ -272,7 +273,7 @@ export function Header() {
                 M(!mega);
               }}
             >
-              <Menu />
+              <LayoutGrid />
               Todas las categorías
               <ChevronDown />
             </button>
@@ -329,6 +330,7 @@ export function Header() {
       {s.panel === "menu" && (
         <Modal title="Categorías" close={() => s.patch({ panel: "" })}>
           <div className="stack">
+            <div className="menuLinks">{links}</div>
             <Link to="/catalogo">Todos los productos</Link>
             {categories.map((c) => (
               <details key={c}>
@@ -341,7 +343,6 @@ export function Header() {
                 ))}
               </details>
             ))}
-            {links}
             <Link to="/comparar">Comparador</Link>
             <Link to="/seguimiento">Seguimiento de pedidos</Link>
             <Link to="/contacto">Contacto</Link>

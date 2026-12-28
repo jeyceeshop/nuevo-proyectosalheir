@@ -1,7 +1,7 @@
 export const articles = [
   [
     "Cómo elegir una laptop",
-    "hero",
+    "guia-0",
     "Empieza por tus tareas",
     "Para estudiar y editar documentos, busca una pantalla cómoda y un teclado que puedas probar. Si sueles trabajar con varias aplicaciones abiertas, compara configuraciones de 16 GB de RAM o más.",
     "Piensa en movilidad",
@@ -10,7 +10,7 @@ export const articles = [
   ],
   [
     "SSD o HDD, ¿cuál necesitas?",
-    "19",
+    "guia-1",
     "Velocidad de acceso",
     "Una unidad SSD utiliza memoria flash y reduce los tiempos de carga. Para instalar una unidad NVMe confirma la longitud y la interfaz de la ranura M.2.",
     "Capacidad para tus archivos",
@@ -19,7 +19,7 @@ export const articles = [
   ],
   [
     "Diseña tu espacio de trabajo",
-    "b3",
+    "guia-2",
     "Mide antes de comprar",
     "Reserva espacio para apoyar los antebrazos y coloca el borde superior del monitor cerca del nivel de los ojos. Evita reflejos situando la ventana a un lado.",
     "Un escritorio más ordenado",
@@ -28,7 +28,7 @@ export const articles = [
   ],
   [
     "Prepara tu equipo para gaming",
-    "b1",
+    "guia-3",
     "Elige tu resolución",
     "Define qué juegos te interesan y revisa sus requisitos recomendados. Un equipo para jugar en Full HD puede destinar más presupuesto a una pantalla rápida.",
     "Sigue la señal",

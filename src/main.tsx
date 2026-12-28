@@ -10,6 +10,7 @@ import { adminEnabled } from "./config/shop";
 import { pages } from "./data/content";
 import Home from "./pages/Home";
 import "./styles/shop.css";
+import "./styles/home.css";
 const Catalog = lazy(() => import("./pages/Catalog"));
 const Collection = lazy(() =>
   import("./pages/Catalog").then((m) => ({ default: m.Collection })),
