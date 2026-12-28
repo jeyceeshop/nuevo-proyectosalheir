@@ -56,7 +56,7 @@ export const settings: Fields = {
   Pago: "Yappy, tarjeta y más",
   Atención: "Te ayudamos a elegir",
   Garantía: "Respaldo para tu compra",
-  Impuesto: "0",
+  Impuesto: "7",
   Envío: "5",
 };
 export const delivery = ["Retiro en tienda", "Entrega a domicilio"];

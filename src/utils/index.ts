@@ -1,3 +1,5 @@
+export const taxLabel = (rate?: number) =>
+  rate === undefined ? "ITBMS" : `ITBMS (${rate} %)`;
 export const usd = (v: number) =>
   v.toLocaleString("en-US", { style: "currency", currency: "USD" });
 export const round = (v: number) =>

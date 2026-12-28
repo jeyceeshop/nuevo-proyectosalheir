@@ -16,7 +16,7 @@ Abre la dirección que imprime Vite, normalmente http://localhost:5173. Con el a
 ## Recorrido de presentación
 
 1. En la portada prueba las cinco campañas y el menú. Busca **lapto hp** o un SKU como **ALH-1001**. Filtra y comparte la URL. Desde las tarjetas puedes marcar favoritos, abrir la vista rápida o añadir hasta cuatro referencias al comparador.
-2. Abre una ficha, selecciona la configuración y añade unidades. En el carrito prueba **ALHEIR10** (10 %) o **BIENVENIDO5** (5 %). Solo se aplica uno a la vez. El impuesto inicial es 0 %, el envío a domicilio de ejemplo cuesta USD 5 y el retiro USD 0.
+2. Abre una ficha, selecciona la configuración y añade unidades. En el carrito prueba **ALHEIR10** (10 %) o **BIENVENIDO5** (5 %). Solo se aplica uno a la vez. El ITBMS inicial del 7 % se calcula después del descuento y antes de sumar el envío. El envío a domicilio de ejemplo cuesta USD 5 y el retiro USD 0.
 3. En el checkout usa la cuenta demo o datos inventados. Como ejemplo de facturación usa Calle Demo y alex@example.com. Para el envío prueba Panamá, Panamá, Bella Vista. Elige un pago ficticio, confirma y descarga el PDF. En Seguimiento puedes consultar el número generado o PA-1000.
 4. En `/empresas` busca varios artículos y ajusta cantidades. Escribe datos ficticios, un RUC de al menos cinco caracteres y DV de dos dígitos. Guarda y descarga la cotización desde el historial.
 5. En `/cuenta` entra a un perfil de ejemplo sin contraseña o crea uno. Las compras se agrupan por correo. Favoritos, cotizaciones, solicitudes y preferencias son comunes al navegador.

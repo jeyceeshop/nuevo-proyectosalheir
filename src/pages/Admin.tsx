@@ -624,7 +624,7 @@ function Config({ marketing }: { marketing: boolean }) {
               </label>
             ) : (
               <label key={k}>
-                {k}
+                {k === "Impuesto" ? "ITBMS (%)" : k}
                 <input
                   required={["Empresa", "Impuesto", "Envío"].includes(k)}
                   min="0"

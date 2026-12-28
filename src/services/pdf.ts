@@ -1,5 +1,5 @@
 import type { Ticket } from "../types";
-import { usd } from "../utils";
+import { taxLabel, usd } from "../utils";
 import { stages } from "../config/shop";
 export async function pdf(t: Ticket) {
   const { jsPDF } = await import("jspdf");
@@ -53,7 +53,9 @@ export async function pdf(t: Ticket) {
       usd(v.discount) +
       "   Envío " +
       usd(v.shipping) +
-      "   Impuestos " +
+      "   " +
+      taxLabel(v.taxRate) +
+      " " +
       usd(v.tax),
   );
   print("Total USD " + usd(v.total));

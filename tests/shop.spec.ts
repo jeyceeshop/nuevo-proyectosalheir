@@ -128,6 +128,10 @@ for (const width of [390, 1440])
     await p.locator('[name="Pago"]').selectOption("Yappy");
     await p.getByText("Confirmar pedido simulado").click();
     await expect(p.getByText("Confirmación de pedido").last()).toBeVisible();
+    await expect(p.getByText("ITBMS (7 %)")).toContainText("$42.84");
+    await expect(
+      p.getByText(width === 1440 ? "$659.83" : "$654.83"),
+    ).toBeVisible();
     const download = p.waitForEvent("download");
     await p.getByText("Descargar PDF de demostración").click();
     expect((await download).suggestedFilename()).toMatch(/pdf$/);
@@ -226,7 +230,8 @@ test("inventario, CSV, cupón y restauración", async ({ page: p }) => {
   await d.getByLabel("Aumentar").click();
   await d.getByPlaceholder("Cupón").fill("BIENVENIDO5");
   await d.getByText("Aplicar").click();
-  await expect(d.getByText("$1,291.98")).toBeVisible();
+  await expect(d.getByText("ITBMS (7 %)")).toContainText("$90.44");
+  await expect(d.getByText("$1,382.42")).toBeVisible();
   await load(p, "/admin");
   p.once("dialog", (d) => d.accept());
   await p.getByText("Restaurar datos").click();

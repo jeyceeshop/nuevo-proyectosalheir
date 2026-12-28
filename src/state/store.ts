@@ -111,6 +111,15 @@ export const useShop = create<Store>()(
     }),
     {
       name: "alheir-demo-v1",
+      version: 1,
+      migrate: (persisted, version) => {
+        const saved = persisted as State;
+        // Actualiza el valor inicial anterior sin recalcular documentos emitidos.
+        if (version === 0 && saved.settings.Impuesto === "0") {
+          saved.settings.Impuesto = settings.Impuesto;
+        }
+        return saved;
+      },
       partialize: (s) => ({ ...s, panel: "", toast: "" }),
     },
   ),

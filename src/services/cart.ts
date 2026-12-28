@@ -1,4 +1,5 @@
 import type { Product, Line } from "../types";
+import { settings } from "../config/shop";
 import { round } from "../utils";
 export function change(
   lines: Line[],
@@ -24,7 +25,7 @@ export function totals(
   products: Product[],
   percent = 0,
   shipping = 0,
-  rate = 0,
+  rate = Number(settings.Impuesto),
 ) {
   const cents = lines.reduce(
     (a, x) =>
@@ -40,6 +41,7 @@ export function totals(
     discount: discount / 100,
     shipping,
     tax: tax / 100,
+    taxRate: rate,
     total: round((cents - discount + tax) / 100 + shipping),
   };
 }

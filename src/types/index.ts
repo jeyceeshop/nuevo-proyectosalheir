@@ -29,6 +29,7 @@ export type Totals = {
   discount: number;
   shipping: number;
   tax: number;
+  taxRate?: number;
   total: number;
 };
 export type Ticket = {

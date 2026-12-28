@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useShop } from "../state/store";
 import { change } from "../services/cart";
 import { useTotals } from "../hooks/useTotals";
-import { usd, uniq } from "../utils";
+import { taxLabel, usd, uniq } from "../utils";
 import { Page, Qty, Modal, Empty } from "./common";
 import { Rail } from "./Products";
 import type { Totals } from "../types";
@@ -15,7 +15,7 @@ export function Amounts({ v }: { v: Totals }) {
         Subtotal: v.subtotal,
         Descuento: -v.discount,
         Envío: v.shipping,
-        Impuestos: v.tax,
+        [taxLabel(v.taxRate)]: v.tax,
       }).map(([k, n]) => (
         <div className="row between" key={k}>
           {k}

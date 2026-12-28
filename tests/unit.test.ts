@@ -35,7 +35,12 @@ test("cantidades, variantes y descuentos", () => {
   expect(change(lines, p, "b", p.stock)).toBeNull();
   expect(change(lines, p, "a", -1)).toBeNull();
   expect(totals(lines, products, 10, 5, 7).total).toBe(659.83);
-  expect(totals(lines, products, 5).total).toBe(645.99);
+  expect(totals(lines, products, 5)).toMatchObject({
+    taxRate: 7,
+    tax: 45.22,
+    total: 691.21,
+  });
+  expect(totals(lines, products, 5, 0, 0).total).toBe(645.99);
 });
 test("proveedores simulados", () => {
   expect(synchronize([p], 1.24)[0].price).toBe(843.19);
