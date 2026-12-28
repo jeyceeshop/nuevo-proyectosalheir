@@ -16,9 +16,12 @@ async function load(p: Page, url: string) {
 }
 async function staff(p: Page) {
   await load(p, "/admin");
-  if (await p.getByLabel("Contraseña").count()) {
-    await p.getByLabel("Correo", { exact: true }).fill("operador@example.test");
-    await p.getByLabel("Contraseña").fill(process.env.PLAYWRIGHT_PASSWORD!);
+  const pin = p.getByLabel("PIN de administración", { exact: true });
+  if (await pin.count()) {
+    await expect(p.locator("form input")).toHaveCount(1);
+    await expect(pin).toHaveAttribute("maxlength", "6");
+    await expect(pin).toHaveAttribute("inputmode", "numeric");
+    await pin.fill(process.env.PLAYWRIGHT_PIN!);
     await p.getByRole("button", { name: "Entrar", exact: true }).click();
   }
   await p.getByRole("heading", { name: "Resumen", exact: true }).waitFor();
@@ -285,7 +288,9 @@ test("inventario, CSV, cupón y cierre de sesión", async ({ page: p }) => {
   await expect(d.getByText("$1,382.42")).toBeVisible();
   await staff(p);
   await p.getByText("Cerrar sesión").click();
-  await expect(p.getByLabel("Contraseña")).toBeVisible();
+  await expect(
+    p.getByLabel("PIN de administración", { exact: true }),
+  ).toBeVisible();
   await load(p, "/carrito");
   await expect(p.getByText("Tu carrito está vacío")).toBeVisible();
 });
@@ -441,4 +446,80 @@ test("un cliente solicita ayuda y el equipo resuelve su consulta desde el móvil
   await load(p, "/cuenta");
   await p.getByRole("button", { name: "Notificaciones" }).click();
   await expect(p.getByText("Soporte · Resuelta")).toBeVisible();
+});
+
+test("PIN del panel y conexión de la base en Configuración", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 390, height: 844 });
+  await load(p, "/admin");
+  const input = p.getByLabel("PIN de administración", { exact: true });
+  const submit = p.getByRole("button", { name: "Entrar", exact: true });
+  await expect(p.locator("input")).toHaveCount(1);
+  await expect(input).toHaveAttribute("type", "password");
+  await shot(p, "pin390");
+  await input.fill("4a8b");
+  await expect(input).toHaveValue("48");
+  await expect(submit).toBeDisabled();
+  await input.fill(process.env.PLAYWRIGHT_PIN!);
+  await submit.click();
+  await p.getByRole("button", { name: "Menú", exact: true }).click();
+  await p.getByRole("button", { name: "Configuración", exact: true }).click();
+  await expect(p.getByText("Supabase · Conectada")).toBeVisible();
+  await p.reload();
+  await expect(
+    p.getByRole("heading", { name: "Resumen", exact: true }),
+  ).toBeVisible();
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await expect(input).toBeVisible();
+  await shot(p, "pin1440");
+});
+test("el propietario crea un PIN y el empleado ve solo sus módulos", async ({
+  page: p,
+  browser,
+}) => {
+  await staff(p);
+  await p.getByRole("button", { name: "Equipo", exact: true }).click();
+  await p.getByRole("button", { name: "Añadir empleado" }).click();
+  const d = p.locator("dialog");
+  await d.getByLabel("Nombre completo").fill("Operación de prueba");
+  await d.getByLabel("Cargo o departamento").fill("Atención");
+  await d.getByRole("button", { name: "Generar PIN" }).click();
+  const first = d.getByLabel("Nuevo PIN", { exact: true });
+  await expect(first).toHaveValue(/^\d{6}$/);
+  const pin = await first.inputValue();
+  await d.getByLabel("Confirmar PIN", { exact: true }).fill(pin);
+  await d.getByLabel("Consultas, soporte y solicitudes").check();
+  await d.getByRole("button", { name: "Crear empleado" }).click();
+  await expect(d).not.toBeVisible();
+  await expect(
+    p.getByText("Operación de prueba", { exact: true }).first(),
+  ).toBeVisible();
+  await p.getByRole("status").waitFor({ state: "hidden" });
+  await shot(p, "equipo");
+  const employee = await browser.newPage();
+  await load(employee, "/admin");
+  const entry = employee.getByLabel("PIN de administración", { exact: true });
+  await entry.fill(pin);
+  await employee
+    .getByRole("button", { name: "Mostrar PIN de administración" })
+    .click();
+  await expect(entry).toHaveAttribute("type", "text");
+  await employee
+    .getByRole("button", { name: "Ocultar PIN de administración" })
+    .click();
+  await expect(entry).toHaveAttribute("type", "password");
+  await employee.getByRole("button", { name: "Entrar" }).click();
+  await expect(employee.locator("aside").getByText("Consultas")).toBeVisible();
+  await expect(employee.locator("aside").getByText("Equipo")).toHaveCount(0);
+  await expect(employee.locator("aside").getByText("Pedidos")).toHaveCount(0);
+  p.once("dialog", (dialog) => dialog.accept());
+  await p.getByRole("button", { name: "Desactivar", exact: true }).click();
+  await expect(
+    p.getByRole("button", { name: "Activar", exact: true }),
+  ).toBeVisible();
+  await employee.reload();
+  await expect(entry).toBeVisible();
+  await employee.close();
 });

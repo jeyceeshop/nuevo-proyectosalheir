@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-process.env.PLAYWRIGHT_PASSWORD ??= randomUUID();
+import { generatePin } from "./server/auth.js";
+process.env.PLAYWRIGHT_PIN ??= generatePin();
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 export default defineConfig({

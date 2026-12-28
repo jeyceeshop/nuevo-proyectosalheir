@@ -6,7 +6,12 @@ const attach: Plugin["configureServer"] = ({ middlewares }) => {
   middlewares.use("/api/shop", handler);
 };
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "TURSO_");
+  const env = loadEnv(mode, process.cwd(), [
+    "SUPABASE_",
+    "ADMIN_",
+    "PUBLIC_SITE_URL",
+    "PORTAL_ENABLED",
+  ]);
   for (const [k, v] of Object.entries(env)) process.env[k] ??= v;
   return {
     server: {

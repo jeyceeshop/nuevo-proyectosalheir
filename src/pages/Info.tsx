@@ -15,6 +15,17 @@ export function Account() {
   const s = useShop(),
     u = s.user,
     [tab, T] = useState("Mi perfil");
+  if (s.isAdmin)
+    return (
+      <Page title="Administración">
+        <div className="narrow stack">
+          <Link to="/admin" className="btn">
+            Abrir panel
+          </Link>
+          <button onClick={logout}>Cerrar sesión</button>
+        </div>
+      </Page>
+    );
   if (!u) return <Access />;
   const sections: Record<string, string[]> = {
     "Mi perfil": ["Nombre", "Apellido", "Teléfono"],

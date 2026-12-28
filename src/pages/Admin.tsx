@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Papa from "papaparse";
+import { Team } from "../components/Team";
+import { can, type Staff } from "../services/permissions";
 import { Access } from "../components/Access";
 import { api, issue, ApiError } from "../services/api";
 import { useShop, refresh, logout } from "../state/store";
@@ -16,6 +18,7 @@ import type { Product, Fields, Office, Ticket, ShopConfig } from "../types";
 import {
   Menu,
   X,
+  ShieldCheck,
   LayoutDashboard,
   Package,
   Users,
@@ -51,6 +54,7 @@ function Products({
     [edit, E] = useState<Product>(),
     [wh, W] = useState(""),
     [limit, L] = useState(20);
+  const editable = can(office.staff, "products");
   const list = s.products.filter(
     (p) =>
       search(p, q) &&
@@ -208,21 +212,26 @@ function Products({
             </option>
           ))}
         </select>
-        <button className="btn" onClick={() => create()}>
-          Crear producto
-        </button>
-        <button onClick={download}>Exportar CSV</button>
-        <label>
-          Importar CSV
-          <input
-            type="file"
-            accept=".csv"
-            onChange={(e) => {
-              if (e.target.files?.[0]) upload(e.target.files[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        {editable && (
+          <>
+            {" "}
+            <button className="btn" onClick={() => create()}>
+              Crear producto
+            </button>
+            <button onClick={download}>Exportar CSV</button>
+            <label>
+              Importar CSV
+              <input
+                type="file"
+                accept=".csv"
+                onChange={(e) => {
+                  if (e.target.files?.[0]) upload(e.target.files[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </>
+        )}
       </div>
       {inventory && (
         <details>
@@ -242,7 +251,7 @@ function Products({
               <th>Producto</th>
               <th>Precio</th>
               <th>Stock y bodega</th>
-              <th>Acciones</th>
+              {editable && <th>Acciones</th>}
             </tr>
           </thead>
           <tbody>
@@ -266,26 +275,30 @@ function Products({
                   </span>{" "}
                   · {p.warehouse}
                 </td>
-                <td>
-                  <div className="row">
-                    <button className="link" onClick={() => E(p)}>
-                      Editar
-                    </button>
-                    <button onClick={() => create(p)}>Duplicar</button>
-                    <button
-                      onClick={() => {
-                        if ([...s.cart, ...s.quote].some((x) => x.id === p.id))
-                          return s.notify(
-                            "Retira primero del carrito o cotización",
-                          );
-                        if (confirm("¿Eliminar " + p.name + "?"))
-                          commit(s.products.filter((x) => x.id !== p.id));
-                      }}
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </td>
+                {editable && (
+                  <td>
+                    <div className="row">
+                      <button className="link" onClick={() => E(p)}>
+                        Editar
+                      </button>
+                      <button onClick={() => create(p)}>Duplicar</button>
+                      <button
+                        onClick={() => {
+                          if (
+                            [...s.cart, ...s.quote].some((x) => x.id === p.id)
+                          )
+                            return s.notify(
+                              "Retira primero del carrito o cotización",
+                            );
+                          if (confirm("¿Eliminar " + p.name + "?"))
+                            commit(s.products.filter((x) => x.id !== p.id));
+                        }}
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -460,6 +473,7 @@ function Config({
     values: Partial<ShopConfig & { coupons: Record<string, number> }>,
   ) {
     return save("config", {
+      area: marketing ? "marketing" : "settings",
       config: {
         settings: s.settings,
         banners: s.banners,
@@ -473,6 +487,12 @@ function Config({
   const benefits = ["Entrega", "Pago", "Atención", "Garantía"];
   return (
     <>
+      {!marketing && (
+        <div className="deskBox row between flex-wrap">
+          <h3>Base de datos</h3>
+          <span className="badge">{office.database} · Conectada</span>
+        </div>
+      )}
       {marketing && (
         <>
           <h3>Cupones</h3>
@@ -681,8 +701,24 @@ const sections = [
   ["Marketing", Megaphone],
   ["Consultas", Inbox],
   ["Configuración", Settings],
+  ["Equipo", ShieldCheck],
 ] as const;
 type Tab = (typeof sections)[number][0];
+function visible(person: Staff, tab: Tab) {
+  if (tab === "Resumen") return true;
+  if (tab === "Equipo") return person.owner;
+  const allowed = {
+    Productos: "products",
+    Pedidos: "orders",
+    Cotizaciones: "quotes",
+    Clientes: "customers",
+    Inventario: "inventory",
+    Marketing: "marketing",
+    Consultas: "inbox",
+    Configuración: "settings",
+  } as const;
+  return can(person, allowed[tab]);
+}
 function customers(office: Office) {
   return [
     ...new Map(
@@ -697,6 +733,38 @@ function customers(office: Office) {
 function Overview({ office, go }: { office: Office; go: (tab: Tab) => void }) {
   const { products } = useShop();
   const { orders, quotes, inbox } = office;
+  if (!office.staff.owner)
+    return (
+      <>
+        <section className="deskBox stack">
+          <h2>{office.staff.name}</h2>
+          <p>{office.staff.department}</p>
+          {office.finance && (
+            <div className="stat">
+              <span>Pagos confirmados</span>
+              <strong>{usd(office.finance.total)}</strong>
+              <small>Pedidos pagados · {office.finance.count}</small>
+            </div>
+          )}
+          <div className="staffLinks">
+            {sections
+              .filter(
+                ([tab]) => tab !== "Resumen" && visible(office.staff, tab),
+              )
+              .map(([tab, Icon]) => (
+                <button key={tab} className="deskItem" onClick={() => go(tab)}>
+                  <Icon />
+                  {tab}
+                  <ChevronRight />
+                </button>
+              ))}
+          </div>
+          {!office.staff.permissions.length && (
+            <p>Pide al propietario que asigne los permisos de tu cuenta.</p>
+          )}
+        </section>
+      </>
+    );
   const paid = orders.filter((t) => t.stage >= 1),
     pending = orders.filter((t) => !t.cancelled && t.stage === 0).length;
   const alerts = products
@@ -941,7 +1009,15 @@ function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
                   }}
                 >
                   {stages.map((k, i) => (
-                    <option key={k} disabled={i > t.stage + 1} value={i}>
+                    <option
+                      key={k}
+                      disabled={
+                        i > t.stage + 1 ||
+                        ((i === 0 || t.stage === 0) &&
+                          !can(office.staff, "payments"))
+                      }
+                      value={i}
+                    >
                       {k}
                     </option>
                   ))}
@@ -979,7 +1055,7 @@ export default function Admin() {
   const [open, setOpen] = useState(false);
   const s = useShop(),
     [office, O] = useState<Office>(),
-    [tab, T] = useState<Tab>("Resumen"),
+    [selected, T] = useState<Tab>("Resumen"),
     [busy, B] = useState(false),
     [error, E] = useState(""),
     [epoch, bump] = useState(0);
@@ -999,6 +1075,41 @@ export default function Admin() {
     if (s.isAdmin) void reload();
     else O(undefined);
   }, [s.isAdmin]);
+  useEffect(() => {
+    if (!s.isAdmin || !office) return;
+    let active = true;
+    const verify = async () => {
+      if (document.hidden) return;
+      try {
+        const { id, version } = await api<{ id: string; version: number }>(
+          "checkSession",
+        );
+        if (
+          active &&
+          (id !== office.staff.id || version !== office.staff.version)
+        )
+          window.location.reload();
+      } catch {
+        if (active) {
+          O(undefined);
+          useShop.setState({
+            isAdmin: false,
+            adminExpiresAt: 0,
+            orders: [],
+            quotes: [],
+            requests: [],
+          });
+        }
+      }
+    };
+    const timer = setInterval(verify, 60000);
+    document.addEventListener("visibilitychange", verify);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", verify);
+    };
+  }, [s.isAdmin, office]);
   if (!s.isAdmin) return <Access admin />;
   if (!office)
     return (
@@ -1041,8 +1152,9 @@ export default function Admin() {
       B(false);
     }
   };
+  const tab = visible(office.staff, selected) ? selected : "Resumen";
   const props = { office, save };
-  const clients = customers(office);
+  const clients = can(office.staff, "customers") ? customers(office) : [];
   function navigate(name: Tab) {
     T(name);
     E("");
@@ -1062,16 +1174,18 @@ export default function Admin() {
           {open ? "Cerrar" : "Menú"}
         </button>
         <small>ESPACIO DE TRABAJO</small>
-        {sections.map(([name, Icon]) => (
-          <button
-            key={name}
-            aria-pressed={tab === name}
-            onClick={() => navigate(name)}
-          >
-            <Icon />
-            {name}
-          </button>
-        ))}
+        {sections
+          .filter(([name]) => visible(office.staff, name))
+          .map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-pressed={tab === name}
+              onClick={() => navigate(name)}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
         <Link className="row adminBack" to="/">
           <ArrowUpRight />
           Ver tienda
@@ -1084,7 +1198,7 @@ export default function Admin() {
       <main>
         <div className="deskHead row between">
           <div>
-            <small>ALHEIR &nbsp; / &nbsp; ADMINISTRACIÓN</small>
+            <small>ALHEIR &nbsp; / &nbsp; {office.staff.name}</small>
             <h1>{tab}</h1>
           </div>
           <div className="row">
@@ -1096,8 +1210,8 @@ export default function Admin() {
             >
               <RefreshCw />
             </button>
-            <span className="avatar" title={s.user?.Correo}>
-              {s.user?.Correo[0].toUpperCase()}
+            <span className="avatar" title={office.staff.name}>
+              {office.staff.name[0].toUpperCase()}
             </span>
           </div>
         </div>
@@ -1107,7 +1221,9 @@ export default function Admin() {
           </p>
         )}
         <div className="stack deskContent" key={tab + epoch} inert={busy}>
-          {tab === "Resumen" ? (
+          {tab === "Equipo" ? (
+            <Team {...props} />
+          ) : tab === "Resumen" ? (
             <Overview office={office} go={navigate} />
           ) : tab === "Productos" || tab === "Inventario" ? (
             <Products {...props} inventory={tab === "Inventario"} />

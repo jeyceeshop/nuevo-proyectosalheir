@@ -30,7 +30,30 @@ const About = lazy(() => import("./pages/About"));
 function App() {
   const { pathname, search } = useLocation(),
     s = useShop(),
-    admin = pathname === "/admin" && adminEnabled;
+    admin = (pathname === "/admin" || pathname === "/admin/") && adminEnabled;
+  useEffect(() => {
+    if (!s.isAdmin) return;
+    const lock = () => {
+      if (Date.now() >= s.adminExpiresAt) {
+        useShop.setState({
+          isAdmin: false,
+          adminExpiresAt: 0,
+          orders: [],
+          quotes: [],
+          requests: [],
+        });
+      }
+    };
+    const timer = setTimeout(
+      lock,
+      Math.max(0, s.adminExpiresAt - Date.now()) + 50,
+    );
+    document.addEventListener("visibilitychange", lock);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", lock);
+    };
+  }, [s.isAdmin, s.adminExpiresAt]);
   useEffect(() => {
     window.scrollTo(0, 0);
     const key = pathname.split("/")[1],

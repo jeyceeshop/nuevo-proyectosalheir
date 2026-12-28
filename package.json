@@ -9,14 +9,13 @@
     "test": "vitest run tests/*.test.ts",
     "e2e": "npm run build && playwright test",
     "lint": "eslint src api server",
-    "admin:create": "node --env-file-if-exists=.env.local --import tsx server/create-admin.ts",
-    "start": "node --env-file-if-exists=.env.local --import tsx server/start.ts"
+    "start": "node --env-file-if-exists=.env.local --import tsx server/start.ts",
+    "db:init": "node --env-file-if-exists=.env.local --import tsx server/initialize.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/manrope": "^6.0.0",
     "@hookform/resolvers": "^7.0.37",
-    "@libsql/client": "^0.18.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
@@ -31,6 +30,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",

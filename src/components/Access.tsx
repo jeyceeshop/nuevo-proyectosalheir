@@ -6,6 +6,7 @@ import { useShop, refresh, logout } from "../state/store";
 import { contact } from "../services/fields";
 import { Logo } from "./common";
 
+import { PinForm } from "./Credentials";
 export function Access({ admin = false }: { admin?: boolean }) {
   const { online, user } = useShop();
   const [register, setRegister] = useState(false),
@@ -47,6 +48,8 @@ export function Access({ admin = false }: { admin?: boolean }) {
                 Cerrar sesión
               </button>
             </>
+          ) : admin ? (
+            <PinForm />
           ) : (
             <>
               <form

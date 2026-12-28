@@ -2,7 +2,6 @@ import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import sirv from "sirv";
 import handler from "../api/shop.js";
-import { connect } from "./db.js";
 
 if (!existsSync("dist/index.html"))
   throw new Error("Primero ejecuta npm run build");
@@ -10,6 +9,7 @@ const assets = sirv("dist", {
   single: true,
   etag: true,
   setHeaders(res, path) {
+    if (res.hasHeader("Cache-Control")) return;
     res.setHeader(
       "Cache-Control",
       path.includes("/assets/")
@@ -18,13 +18,16 @@ const assets = sirv("dist", {
     );
   },
 });
-await connect();
 const port = Number(process.env.PORT || 3000);
 const server = createServer((req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("X-Frame-Options", "DENY");
   const path = req.url?.split("?")[0];
+  if (path === "/admin" || path === "/admin/") {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
   if (path === "/api/shop") return void handler(req, res);
   if (path?.startsWith("/api/")) {
     res.writeHead(404);

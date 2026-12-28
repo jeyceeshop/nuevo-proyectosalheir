@@ -1,3 +1,4 @@
+import type { Staff, Activity } from "../services/permissions";
 export type Fields = Record<string, string>;
 export type Product = {
   id: string;
@@ -69,12 +70,18 @@ export type Snapshot = ShopConfig & {
   revision: number;
   user: Fields | null;
   isAdmin: boolean;
+  adminExpiresAt: number;
   orders: Ticket[];
   quotes: Ticket[];
   requests: string[];
   couponPercent: number;
 };
 export type Office = {
+  database: "Supabase";
+  staff: Staff;
+  team?: Staff[];
+  events?: Activity[];
+  finance?: { total: number; count: number };
   users: Fields[];
   orders: Ticket[];
   quotes: Ticket[];

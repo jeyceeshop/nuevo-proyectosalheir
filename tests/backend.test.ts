@@ -1,18 +1,16 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { createClient } from "@libsql/client";
 import { createServer, type Server } from "node:http";
-import { connect, initialize, write } from "../server/db";
-import { hashPassword } from "../server/auth";
-import handler from "../api/shop";
+import { generatePin, strongPin } from "../server/auth";
+import { testDatabase } from "./postgres";
+import { createHandler } from "../server/handler";
 import type { Snapshot, Office } from "../src/types";
 
 let server: Server, endpoint: string;
-const path = join(mkdtempSync(join(tmpdir(), "alheir-api-")), "shop.sqlite");
 const password = randomUUID();
+let db: Awaited<ReturnType<typeof testDatabase>>;
+let pin = generatePin();
+while (!pin.startsWith("0")) pin = generatePin();
 const staff = "staff@example.test";
 const customer = {
   Nombre: "Rosa",
@@ -36,12 +34,17 @@ function browser() {
   ) => {
     const r = await fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", "X-Alheir": "1", cookie },
+      headers: {
+        "content-type": "application/json",
+        "X-Alheir": "1",
+        origin: endpoint,
+        cookie,
+      },
       body: JSON.stringify({ action, ...body }),
     });
     const set = r.headers.get("set-cookie");
     if (set) {
-      expect(set).toMatch(/HttpOnly; SameSite=Lax/);
+      expect(set).toMatch(/HttpOnly; Secure; SameSite=Strict/);
       cookie = set.split(";")[0];
     }
     const result = await r.json();
@@ -58,31 +61,20 @@ const admin = browser(),
   user = browser(),
   guest = browser();
 beforeAll(async () => {
-  delete process.env.TURSO_DATABASE_URL;
-  delete process.env.TURSO_AUTH_TOKEN;
-  delete process.env.VERCEL;
-  process.env.ALHEIR_TEST_DB = path;
-  const db = await connect();
-  await db.execute({
-    sql: "INSERT INTO accounts VALUES(?,?,?,?,1)",
-    args: [
-      randomUUID(),
-      staff,
-      await hashPassword(password),
-      JSON.stringify({ Correo: staff }),
-    ],
-  });
-  server = createServer(handler);
+  db = await testDatabase();
+  await db.activate(pin);
+  server = createServer(createHandler(db.rpc));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const address = server.address();
   if (!address || typeof address === "string") throw Error("Puerto");
   endpoint = "http://127.0.0.1:" + address.port;
-  await admin("login", { email: staff, password });
+  process.env.PUBLIC_SITE_URL = endpoint;
+  await admin("adminLogin", { pin });
   await user("register", { profile: customer, password, admin: true });
-});
+}, 30000);
 afterAll(async () => {
   server.close();
-  (await connect()).close();
+  await db.pg.close();
 });
 
 test("solo el administrador obtiene el panel, los cupones y el historial", async () => {
@@ -127,7 +119,11 @@ test("un solo pedido para la última unidad, sin sobrescrituras ni duplicados", 
   const attempt = async () =>
     fetch(endpoint, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-alheir": "1" },
+      headers: {
+        "content-type": "application/json",
+        "x-alheir": "1",
+        origin: endpoint,
+      },
       body: JSON.stringify({ ...body, action: "order", nonce: randomUUID() }),
     });
   const results = await Promise.all([attempt(), attempt()]);
@@ -162,7 +158,7 @@ test("un solo pedido para la última unidad, sin sobrescrituras ni duplicados", 
   expect((await user("load")).store.quotes).toHaveLength(1);
   expect((await guest("load")).store.quotes).toHaveLength(0);
 });
-test("consulta, resolución y datos conservados al abrir otra conexión", async () => {
+test("consulta, resolución y persistencia de pedidos en PostgreSQL", async () => {
   await user("message", {
     topic: "Soporte",
     fields: { Asunto: "Mi caso", Mensaje: "Prueba de soporte" },
@@ -171,20 +167,16 @@ test("consulta, resolución y datos conservados al abrir otra conexión", async 
   const id = office.inbox[0].id;
   await admin("resolve", { id, closed: true });
   expect((await user("load")).store.requests).toEqual(["Soporte · Resuelta"]);
-  const db = await initialize(createClient({ url: "file:" + path }));
   expect(
-    (await db.execute("SELECT count(*) AS n FROM tickets")).rows[0].n,
-  ).toBe(2);
-  await expect(
-    write(db, async (tx) => {
-      await tx.execute("DELETE FROM products");
-      throw Error("Cancelar");
-    }),
-  ).rejects.toThrow();
+    (await db.pg.query("select id from alheir.tickets")).rows,
+  ).toHaveLength(2);
   expect(
-    (await db.execute("SELECT count(*) AS n FROM products")).rows[0].n,
-  ).toBeGreaterThan(200);
-  db.close();
+    (
+      await db.pg.query(
+        "select jsonb_array_length(products) as n from alheir.shop",
+      )
+    ).rows[0],
+  ).toEqual({ n: 217 });
 });
 
 test("la cancelación repone el stock una sola vez y queda visible en seguimiento", async () => {
@@ -217,3 +209,241 @@ test("la cancelación repone el stock una sola vez y queda visible en seguimient
   );
   expect((await user("load")).store.products[0].stock).toBe(7);
 });
+
+test("el acceso al panel admite exactamente seis dígitos, incluido el cero inicial", async () => {
+  const client = browser();
+  for (const value of ["12345", "1234567", "12345x", 123456, null]) {
+    await client("adminLogin", { pin: value }, 400);
+  }
+  await db.pg.exec("delete from alheir.limits");
+  await client("login", { email: staff, password }, 401);
+  expect((await client("load", { office: true })).office).toBeUndefined();
+  await client("adminLogin", { pin });
+  const { store, office } = await client("load", { office: true });
+  expect(store.isAdmin).toBe(true);
+  expect(store.user).toBeNull();
+  expect(office).toBeDefined();
+  await client("logout");
+  expect((await client("load", { office: true })).office).toBeUndefined();
+});
+test("cinco PIN incorrectos bloquean también otra sesión y el bloqueo caduca", async () => {
+  const client = browser(),
+    wrong = "9" + pin.slice(1);
+  for (let i = 1; i <= 5; i++) await client("adminLogin", { pin: wrong }, 401);
+  await browser()("adminLogin", { pin }, 429);
+  expect((await client("load")).store.isAdmin).toBe(false);
+  await db.pg.exec(
+    "update alheir.limits set expires=now()-interval '1 second'",
+  );
+  await client("adminLogin", { pin });
+  expect((await client("load")).store.isAdmin).toBe(true);
+});
+
+test("RLS, secreto de activación, historial y caducidad", async () => {
+  expect(
+    (
+      await db.pg.query(
+        "select count(*)::int n from pg_tables where schemaname='alheir' and not rowsecurity",
+      )
+    ).rows[0],
+  ).toEqual({ n: 0 });
+  await db.pg.exec("set role anon");
+  try {
+    await expect(db.pg.query("select * from alheir.staff")).rejects.toThrow();
+    await expect(
+      db.pg.query("select public.alheir_rpc('office','{}')"),
+    ).rejects.toThrow();
+  } finally {
+    await db.pg.exec("reset role");
+  }
+  expect(
+    (await admin("load", { office: true })).office.events?.length,
+  ).toBeGreaterThan(0);
+  for (const bad of [
+    "123456",
+    "111111",
+    "112233",
+    "456789",
+    "121212",
+    "159357",
+  ])
+    expect(strongPin(bad)).toBe(false);
+});
+test("PIN único, permisos de contenido y configuración separados y secretos protegidos", async () => {
+  const emp = browser();
+  let ownPin = generatePin();
+  while (ownPin === pin) ownPin = generatePin();
+  const values = {
+    name: "Contenido de prueba",
+    department: "Campañas",
+    permissions: ["marketing"],
+    pin: ownPin,
+    confirm: ownPin,
+  };
+  await admin("staff_create", { ...values, confirm: ownPin + "0" }, 400);
+  await admin(
+    "staff_create",
+    { ...values, pin: "123456", confirm: "123456" },
+    400,
+  );
+  await admin("staff_create", values);
+  const rows = await db.pg.query<{ credential: string; lookup: string }>(
+    "select credential,lookup from alheir.staff",
+  );
+  expect(rows.rows.length).toBe(2);
+  expect(new Set(rows.rows.map((x) => x.credential.split(":")[0])).size).toBe(
+    2,
+  );
+  for (const r of rows.rows) {
+    expect(r.lookup).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.credential).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+  }
+  await emp("adminLogin", { pin: ownPin });
+  const { store, office } = await emp("load", { office: true });
+  const config = {
+    settings: { ...store.settings, Impuesto: "80" },
+    payments: store.payments,
+    delivery: store.delivery,
+    banners: store.banners,
+    coupons: { ...office.coupons, TEST5: 5 },
+  };
+  const revision = store.revision;
+  await emp("config", { area: "settings", config, revision }, 403);
+  await emp("config", { area: "marketing", config, revision });
+  const current = await emp("load", { office: true });
+  expect(current.store.settings.Impuesto).toBe("7");
+  expect(current.office.coupons.TEST5).toBe(5);
+  expect(current.office.orders).toHaveLength(0);
+  await emp("logout");
+}, 15000);
+test("Equipo, separación de módulos en API y SQL, permisos y revocación", async () => {
+  const employee = browser();
+  const first = generatePin(),
+    second = generatePin();
+  const values = {
+    name: "Gestión de pedidos",
+    department: "Logística",
+    permissions: ["orders"],
+    pin: first,
+    confirm: first,
+  };
+  await admin("staff_create", values);
+  await admin("staff_create", values, 409);
+  const ownerView = (await admin("load", { office: true })).office;
+  const person = ownerView.team!.find(
+    (x) => x.department === values.department,
+  )!;
+  expect(person).not.toHaveProperty("lookup");
+  expect(person).not.toHaveProperty("credential");
+  await employee("adminLogin", { pin: first });
+  const office = (await employee("load", { office: true })).office;
+  expect(office.team).toBeUndefined();
+  expect(office.events).toBeUndefined();
+  expect(office.finance).toBeUndefined();
+  expect(office.inbox).toHaveLength(0);
+  expect(office.users).toHaveLength(0);
+  await employee("staff_create", values, 403);
+  await employee(
+    "stage",
+    { id: office.orders[0].id, before: 0, stage: 1 },
+    403,
+  );
+  await employee("catalog", {}, 403);
+  const session = (
+    await db.pg.query<{ hash: string }>(
+      "select hash from alheir.sessions where employee=$1",
+      [person.id],
+    )
+  ).rows[0].hash;
+  await expect(
+    db.rpc("staff_status", {
+      session,
+      id: person.id,
+      active: false,
+      version: 1,
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    db.rpc("resolve", { session, id: randomUUID(), closed: true }),
+  ).rejects.toMatchObject({ status: 403 });
+  await admin("staff_edit", { ...person, permissions: ["inbox"] });
+  expect((await employee("load")).store.isAdmin).toBe(false);
+  await employee("adminLogin", { pin: first });
+  await admin("staff_pin", {
+    id: person.id,
+    version: 2,
+    pin: second,
+    confirm: second,
+  });
+  await employee("adminLogin", { pin: first }, 401);
+  expect((await employee("load")).store.isAdmin).toBe(false);
+  await employee("adminLogin", { pin: second });
+  const messages = (await employee("load", { office: true })).office;
+  await employee("resolve", { id: messages.inbox[0].id, closed: false });
+  expect(
+    (await admin("load", { office: true })).office.events!.some(
+      (x) => x.employee === person.id && x.module === "Consultas",
+    ),
+  ).toBe(true);
+  await admin("staff_status", { id: person.id, version: 3, active: false });
+  expect((await employee("load")).store.isAdmin).toBe(false);
+  await employee("adminLogin", { pin: second }, 401);
+  await admin("staff_status", { id: person.id, version: 4, active: true });
+  await employee("adminLogin", { pin: second });
+}, 20000);
+test("recuperación exige contraseña y clave vigente de un solo uso", async () => {
+  await db.pg.exec("delete from alheir.limits");
+  const key = await db.issue("recover");
+  const next = generatePin(),
+    args = {
+      key,
+      password: process.env.ADMIN_PASSWORD,
+      pin: next,
+      confirm: next,
+    };
+  await guest("recover", { ...args, password: "incorrecta" }, 401);
+  await db.pg.exec(
+    "update alheir.activation set expires=now()-interval '1 second'",
+  );
+  await guest("recover", args, 401);
+  args.key = await db.issue("recover");
+  await guest("recover", args);
+  expect((await admin("load", { office: true })).office).toBeUndefined();
+  await guest("recover", args, 401);
+  await admin("adminLogin", { pin: next });
+  await db.pg.exec(
+    "update alheir.sessions set expires=now()-interval '1 second'",
+  );
+  expect((await admin("load")).store.isAdmin).toBe(false);
+});
+
+test("portal apagado, origen distinto y límite global desde IP distintas", async () => {
+  const client = browser();
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      origin: "https://other.example",
+      "content-type": "application/json",
+      "X-Alheir": "1",
+    },
+    body: '{"action":"load"}',
+  });
+  expect(r.status).toBe(403);
+  expect(r.headers.get("cache-control")).toContain("no-store");
+  expect(r.headers.get("x-robots-tag")).toContain("noindex");
+  process.env.PORTAL_ENABLED = "false";
+  try {
+    await client("adminLogin", { pin }, 403);
+  } finally {
+    process.env.PORTAL_ENABLED = "true";
+  }
+  await db.pg.exec("delete from alheir.limits");
+  for (let n = 0; n < 81; n++) {
+    const allowed = await db.rpc("limit", {
+      bucket: "independent-" + n,
+      max: 5,
+      scope: "admin",
+    });
+    expect(allowed).toBe(n < 80);
+  }
+}, 10000);
