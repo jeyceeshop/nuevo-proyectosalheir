@@ -4,7 +4,6 @@ import {
   Headphones,
   Truck,
   Building2,
-  MapPin,
   UserRound,
   Heart,
   Scale,
@@ -201,11 +200,6 @@ export function Header() {
       <div className="top">
         <div className="wrap row between">
           <div className="row">
-            <span>
-              <MapPin />
-              Panamá
-            </span>
-            <span className="demo">Demo</span>
             <Link to="/ayuda">
               <Headphones />
               Atención al cliente
