@@ -1,0 +1,284 @@
+import { test, expect, type Page } from "@playwright/test";
+import { pages } from "../src/data/content";
+import { categories } from "../src/data/catalog";
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+});
+test.afterEach(() => expect(errors).toEqual([]));
+async function load(p: Page, url: string) {
+  await p.goto(url);
+  await p.locator("main h1").first().waitFor();
+}
+async function shot(p: Page, name: string) {
+  await p.evaluate(() => document.fonts.ready);
+  await p.screenshot({
+    path: "test-results/" + name + ".png",
+    animations: "disabled",
+  });
+}
+test("navegación y tamaños", async ({ page: p }) => {
+  for (const url of [
+    ...Object.keys(pages),
+    "cuenta",
+    "marcas",
+    "empresas",
+    "blog",
+    "ofertas",
+    "seguimiento",
+    "carrito",
+    "favoritos",
+    "comparar",
+    "admin",
+    ...Array.from({ length: 4 }, (_, i) => "blog/" + i),
+    ...categories.map((c) => "catalogo?cat=" + c),
+    "no-existe",
+  ]) {
+    await load(p, "/" + url);
+    expect(
+      (await p.locator("main h1").first().innerText()).includes("404"),
+    ).toBe(url === "no-existe");
+  }
+  for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+    await p.setViewportSize({ width, height: 900 });
+    await load(p, "/");
+    for (const n of [1, 2, 3, 4, 5]) {
+      await p.getByLabel("Campaña " + n, { exact: true }).click();
+      await p
+        .locator(".scene picture img")
+        .evaluate((el) => (el as HTMLImageElement).decode());
+    }
+    expect(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      String(width),
+    ).toBe(width);
+  }
+});
+for (const width of [390, 1440])
+  test("compra " + width, async ({ page: p }) => {
+    await p.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await load(p, "/");
+    await shot(p, "inicio" + width);
+    const q = p.getByLabel("Buscar productos");
+    await q.fill("lapto hp");
+    await expect(p.locator(".suggest img").first()).toBeVisible();
+    await q.press("Enter");
+    await p
+      .locator("aside .filters, dialog .filters")
+      .first()
+      .waitFor({ state: "attached" });
+    if (width === 390)
+      await p.getByRole("button", { name: "Filtros", exact: true }).click();
+    const filters = p.locator(".filters:visible");
+    await filters
+      .locator("label")
+      .filter({ hasText: "Precio hasta" })
+      .locator("input")
+      .fill("800");
+    if (width === 390)
+      await p.getByRole("button", { name: /Ver .* resultados/ }).click();
+    await expect(p).toHaveURL(/hasta=800/);
+    await p.goto("/catalogo?sub=Laptops");
+    await p.locator(".card").first().waitFor();
+    await shot(p, "catalogo" + width);
+    const card = p.locator(".card").first();
+    await card.getByTitle("Favoritos").click();
+    await card.getByTitle("Comparar").click();
+    await p.reload();
+    await card.locator(".name").click();
+    await p.locator(".detail").waitFor();
+    await shot(p, "producto" + width);
+    await p.getByRole("button", { name: "Agregar al carrito" }).first().click();
+    await p.getByText("Ver carrito completo").click();
+    await p.locator("main .line").waitFor();
+    await p.locator("dialog").waitFor({ state: "hidden" });
+    await p.getByTitle("Eliminar").waitFor();
+    await p.getByPlaceholder("Cupón").fill("ALHEIR10");
+    await expect(p.getByPlaceholder("Cupón")).toHaveValue("ALHEIR10");
+    await p.getByText("Aplicar", { exact: true }).click();
+    await expect(p.getByText(/Quitar cupón/)).toBeVisible();
+    await p.reload();
+    await p.getByText(/Quitar cupón/).waitFor();
+    await shot(p, "carrito" + width);
+    await p.locator("main a").filter({ hasText: "Finalizar compra" }).click();
+    await p.getByText("usar cuenta demo").waitFor();
+    await shot(p, "checkout" + width);
+    await p.getByText("usar cuenta demo").click();
+    const next = p.getByRole("button", { name: "Continuar", exact: true });
+    await next.click();
+    await p.getByLabel("Dirección de facturación").fill("Calle Demo");
+    await p.getByLabel("Correo de facturación").fill("alex@example.com");
+    await next.click();
+    if (width === 1440) {
+      await p.locator('[name="Entrega"]').selectOption("Entrega a domicilio");
+      for (const [name, value] of Object.entries({
+        Provincia: "Panamá",
+        Distrito: "Panamá",
+        Corregimiento: "Bella Vista",
+      }))
+        await p.locator('[name="' + name + '"]').selectOption(value);
+      await p.getByLabel("Dirección", { exact: true }).fill("Demo 123");
+      await p.getByLabel("Calle", { exact: true }).fill("Demo");
+    }
+    await next.click();
+    await p.locator('[name="Pago"]').selectOption("Yappy");
+    await p.getByText("Confirmar pedido simulado").click();
+    await expect(p.getByText("Confirmación de pedido").last()).toBeVisible();
+    const download = p.waitForEvent("download");
+    await p.getByText("Descargar PDF de demostración").click();
+    expect((await download).suggestedFilename()).toMatch(/pdf$/);
+    await load(p, "/favoritos");
+    await expect(p.locator(".card")).toHaveCount(1);
+    await load(p, "/comparar");
+    await expect(p.locator("table")).toBeVisible();
+    await load(p, "/admin");
+    await shot(p, "admin" + width);
+  });
+test("administración y cotizaciones", async ({ page: p }) => {
+  await load(p, "/admin");
+  await p.getByRole("button", { name: "Productos" }).click();
+  await p.getByText("Editar", { exact: true }).first().click();
+  await p.getByLabel("Precio", { exact: true }).fill("520");
+  await p.getByText("Guardar producto").click();
+  await p.getByText("Marketing", { exact: true }).click();
+  await p.getByLabel("Título").first().fill("Campaña de prueba");
+  await p.getByText("Guardar cambios").click();
+  await load(p, "/");
+  await expect(p.locator("h1")).toHaveText("Campaña de prueba");
+  await load(p, "/producto/ALH-1001");
+  await expect(p.locator(".detail .price")).toContainText("520.00");
+  await p.getByText("Solicitar cotización").click();
+  await p.locator(".line").waitFor();
+  const fields = p.locator("main form input");
+  for (const [i, v] of [
+    "Alex",
+    "Demo",
+    "alex@example.com",
+    "60000000",
+    "Demo SA",
+    "123456",
+    "00",
+    "Oficina",
+  ].entries())
+    await fields.nth(i).fill(v);
+  await p.getByText("Guardar cotización").click();
+  await expect(p.getByText("Descargar PDF de demostración")).toBeVisible();
+});
+test("imágenes, menú y contenido inferior", async ({ page: p }) => {
+  await load(p, "/");
+  await p.getByRole("button", { name: "Todas las categorías" }).focus();
+  await p.keyboard.press("Enter");
+  await expect(p.locator(".mega")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".mega")).toHaveCount(0);
+  await p.evaluate(() => window.scrollBy(0, 650));
+  await p.getByText("Ofertas destacadas").waitFor();
+  await p.getByRole("button", { name: "Gaming", exact: true }).click();
+  await expect(p.locator(".tabs button[aria-pressed=true]")).toHaveText(
+    "Gaming",
+  );
+  await p.evaluate(async () => {
+    const sources = new Set([...document.images].map((el) => el.src));
+    for (let i = 0; i <= 64; i++)
+      sources.add("/img/" + i + (i === 64 ? ".svg" : ".webp"));
+    await Promise.all(
+      Array.from(sources, (src) => {
+        const i = new Image();
+        i.src = src;
+        return i.decode();
+      }),
+    );
+  });
+  await p.evaluate(async () => {
+    window.scrollTo(0, 0);
+    await Promise.all(
+      [...document.images].map((el) => {
+        el.loading = "eager";
+        return el.decode();
+      }),
+    );
+  });
+  await p.locator("header:not(.compact)").waitFor();
+  await p.screenshot({
+    path: "test-results/portada-completa.png",
+    fullPage: true,
+  });
+});
+test("inventario, CSV, cupón y restauración", async ({ page: p }) => {
+  await load(p, "/admin");
+  await p.getByRole("button", { name: "Intcomex" }).click();
+  await p.getByLabel("Multiplicador comercial").fill("1.35");
+  await p.getByText("Sincronizar precios").click();
+  await expect(p.getByText(/precios actualizados/)).toBeVisible();
+  await p.getByRole("button", { name: "Productos" }).click();
+  const csv = p.waitForEvent("download");
+  await p.getByText("Exportar CSV").click();
+  const file = await (await csv).path();
+  await p.locator("input[type=file]").setInputFiles(file);
+  await expect(p.getByRole("status")).toHaveText("Catálogo actualizado");
+  await load(p, "/producto/ALH-1001");
+  await p.getByRole("button", { name: "Agregar al carrito" }).first().click();
+  const d = p.locator("dialog");
+  await d.getByLabel("Aumentar").click();
+  await d.getByPlaceholder("Cupón").fill("BIENVENIDO5");
+  await d.getByText("Aplicar").click();
+  await expect(d.getByText("$1,291.98")).toBeVisible();
+  await load(p, "/admin");
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("Restaurar datos").click();
+  await load(p, "/carrito");
+  await expect(p.getByText("Tu carrito está vacío")).toBeVisible();
+});
+
+test("crear, duplicar y eliminar en administración", async ({ page: p }) => {
+  await load(p, "/admin");
+  await p.getByRole("button", { name: "Productos" }).click();
+  await p.getByText("Crear producto").click();
+  const d = p.locator("dialog");
+  await d.getByLabel("Nombre", { exact: true }).fill("Monitor de ensayo");
+  await d.getByLabel("Marca", { exact: true }).fill("Demo");
+  await d.getByLabel("Precio", { exact: true }).fill("129.50");
+  await d.getByLabel("Descripción").fill("Pantalla de prueba");
+  await d
+    .getByRole("combobox", { name: "Subcategoría", exact: true })
+    .selectOption("Monitores");
+  await d.getByText("Guardar producto").click();
+  await p.getByText("Duplicar").first().click();
+  await d.getByText("Guardar producto").click();
+  await p.reload();
+  await p.getByRole("button", { name: "Productos" }).click();
+  await expect(
+    p.getByText("Monitor de ensayo (copia)", { exact: false }),
+  ).toBeVisible();
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("Eliminar").first().click();
+  await expect(
+    p.getByText("Monitor de ensayo (copia)", { exact: false }),
+  ).toHaveCount(0);
+  await load(p, "/catalogo?q=ensayo");
+  await expect(p.locator(".card")).toHaveCount(1);
+});
+test("anchos de las páginas internas", async ({ page: p }) => {
+  for (const url of [
+    "/catalogo",
+    "/producto/ALH-1001",
+    "/empresas",
+    "/cuenta",
+    "/admin",
+  ]) {
+    await load(p, url);
+    for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+      await p.setViewportSize({ width, height: 900 });
+      expect
+        .soft(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          url + " " + width,
+        )
+        .toBe(width);
+    }
+  }
+});

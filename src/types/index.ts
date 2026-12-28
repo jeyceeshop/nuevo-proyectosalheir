@@ -1,0 +1,49 @@
+export type Fields = Record<string, string>;
+export type Product = {
+  id: string;
+  sku: string;
+  mpn: string;
+  name: string;
+  brand: string;
+  category: string;
+  sub: string;
+  price: number;
+  old?: number;
+  stock: number;
+  warehouse: string;
+  inventory: string;
+  short: string;
+  description: string;
+  specs: Fields;
+  variants: string[];
+  images: string[];
+  warranty: string;
+  related: string[];
+  tags: string[];
+  date: string;
+  featured?: boolean;
+};
+export type Line = { id: string; qty: number; variant: string };
+export type Totals = {
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  tax: number;
+  total: number;
+};
+export type Ticket = {
+  id: string;
+  date: string;
+  customer: Fields;
+  items: (Line & { name: string; price: number })[];
+  totals: Totals;
+  stage: number;
+};
+export type Banner = {
+  title: string;
+  cta: string;
+  to: string;
+  img: string;
+  tag: string;
+  active: boolean;
+};
