@@ -28,6 +28,16 @@ export function databaseError(code: string) {
       return new Invalid("Sin autorización para esta operación.", 403);
     case "P0401":
       return new Invalid("Clave incorrecta, vencida o ya utilizada.", 401);
+    case "P0421":
+      return new Invalid(
+        "El pago de Yappy se confirma al verificar el movimiento.",
+        409,
+      );
+    case "P0422":
+      return new Invalid(
+        "El movimiento no corresponde al pedido o ya fue utilizado.",
+        409,
+      );
     case "23505":
       return new Invalid("Este PIN o correo ya está en uso.", 409);
     case "P0410":
@@ -53,7 +63,8 @@ export const remote: Rpc = async (op, p) => {
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key || new URL(url).protocol !== "https:")
     throw new Invalid("Conexión de la tienda pendiente de configuración.", 503);
-  const resp = await fetch(new URL("/rest/v1/rpc/alheir_rpc", url), {
+  const path = op.startsWith("yappy_") ? "alheir_yappy" : "alheir_rpc";
+  const resp = await fetch(new URL("/rest/v1/rpc/" + path, url), {
     method: "POST",
     redirect: "error",
     cache: "no-store",

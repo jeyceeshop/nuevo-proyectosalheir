@@ -34,6 +34,10 @@ El servidor recalcula los importes, valida existencias y guarda el pedido y la s
 
 El acceso al equipo requiere un PIN personal de seis cifras. El servidor verifica las credenciales con scrypt y HMAC. Las sesiones usan cookies HttpOnly, Secure y SameSite=Strict durante ocho horas como máximo. Las contraseñas de clientes siguen protegidas con scrypt. El número y el correo de compra permiten consultar el estado en `/seguimiento`. El carrito y las preferencias se conservan por navegador.
 
+## Yappy Comercial
+
+[Configuración del directorio y verificación de abonos](docs/yappy.md). La opción es voluntaria y está desactivada por defecto. Para utilizarla aplica [003_yappy.sql](supabase/003_yappy.sql) después de 002.
+
 ## Antes de vender
 
 Confirma precios, inventario, especificaciones, imágenes y garantías. Las imágenes iniciales son ilustrativas. Valida cobertura de reparto, datos comerciales y textos legales. La web conserva `noindex,nofollow` durante la revisión. La selección del método de pago no realiza un cobro. Los correos automáticos, la recuperación de contraseña de clientes y la sincronización con Intcomex quedan pendientes.

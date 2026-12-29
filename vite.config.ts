@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [
     "SUPABASE_",
     "ADMIN_",
+    "YAPPY_",
     "PUBLIC_SITE_URL",
     "PORTAL_ENABLED",
   ]);

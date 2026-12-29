@@ -1,3 +1,4 @@
+import { prepareYappy } from "./yappy.js";
 import { randomBytes } from "node:crypto";
 
 import { z } from "zod";
@@ -164,7 +165,12 @@ export async function place(rpc: Rpc, session: string, input: Input) {
     );
   const prefix = quote ? "COT" : "PA",
     id = prefix + "-" + randomBytes(10).toString("hex").toUpperCase();
+  const yappy =
+    !quote && customer.Pago === "Yappy" && process.env.YAPPY_ENABLED === "true"
+      ? await prepareYappy(rpc)
+      : undefined;
   const document = {
+    ...(yappy && { yappy }),
     ...ticket(prefix, customer, lines, products, v),
     id,
     date: new Date().toLocaleString("es-PA", { timeZone: "America/Panama" }),
@@ -195,7 +201,12 @@ export async function snapshot(rpc: Rpc, session: string, input: Input) {
   });
   if (!result) throw new Invalid("Inicializa el catálogo de la tienda.", 503);
   const { config, documents, ...base } = result;
-  const store: Snapshot = { ...base, ...config, ...split(documents) };
+  const store: Snapshot = {
+    ...base,
+    ...config,
+    ...split(documents),
+    yappyEnabled: process.env.YAPPY_ENABLED === "true",
+  };
   if (process.env.PORTAL_ENABLED !== "true" && store.isAdmin) {
     store.isAdmin = false;
     store.adminExpiresAt = 0;

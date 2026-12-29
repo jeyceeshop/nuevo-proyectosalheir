@@ -84,7 +84,7 @@ export function Account() {
               <p>Aún no hay registros.</p>
             )}
             {(tab === "Pedidos" ? orders : s.quotes).map((t) => (
-              <Receipt key={t.id} t={t} />
+              <Receipt key={t.id} t={t} buyer />
             ))}
           </>
         ) : tab === "Notificaciones" ? (

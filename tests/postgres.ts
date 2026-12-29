@@ -10,13 +10,16 @@ export async function testDatabase() {
   );
   await pg.exec(readFileSync("supabase/001_alheir.sql", "utf8"));
   await pg.exec(readFileSync("supabase/002_administrador.sql", "utf8"));
+  await pg.exec(readFileSync("supabase/003_yappy.sql", "utf8"));
   const rpc: Rpc = async <T>(op: string, p: Record<string, unknown>) => {
     try {
       return await pg.transaction(async (tx) => {
         await tx.exec("set local role service_role");
         return (
           await tx.query<{ result: T }>(
-            "select public.alheir_rpc($1,$2::jsonb) as result",
+            op.startsWith("yappy_")
+              ? "select public.alheir_yappy($1,$2::jsonb) as result"
+              : "select public.alheir_rpc($1,$2::jsonb) as result",
             [op, JSON.stringify(p)],
           )
         ).rows[0].result;

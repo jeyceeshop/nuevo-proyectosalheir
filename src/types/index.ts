@@ -41,6 +41,7 @@ export type Ticket = {
   totals: Totals;
   stage: number;
   cancelled?: boolean;
+  yappy?: { alias: string; reference: string };
 };
 export type Banner = {
   title: string;
@@ -66,6 +67,7 @@ export type ShopConfig = {
   payments: string[];
 };
 export type Snapshot = ShopConfig & {
+  yappyEnabled: boolean;
   products: Product[];
   revision: number;
   user: Fields | null;

@@ -1353,3 +1353,51 @@ body:has(.staff) {
 .staff dialog .tabs {
   margin-block: 0;
 }
+
+.yappyPayment {
+  background: #f1f8ff;
+  border: 1px solid #cce4f9;
+  border-radius: 16px;
+  padding: clamp(14px, 2vw, 22px);
+  gap: 14px;
+  color: var(--navy);
+}
+.yappyPayment h3 {
+  font-size: 18px;
+  gap: 8px;
+}
+.yappyPayment p,
+.yappyPayment small {
+  color: #405775;
+  line-height: 1.5;
+}
+.yappyPayment .btn {
+  width: 100%;
+  justify-content: center;
+}
+.yappyValue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: white;
+  border: 1px solid #d9e8f6;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.yappyValue strong {
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.yappyValue .link {
+  gap: 6px;
+  min-height: 42px;
+  font-size: 13px;
+}
+.yappyPaid {
+  color: #06634e;
+  font-weight: 650;
+  font-size: 14px;
+}

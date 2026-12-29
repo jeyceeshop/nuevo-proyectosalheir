@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Papa from "papaparse";
+import { YappyReview, YappySettings } from "../components/Yappy";
 import { Team } from "../components/Team";
 import { can, fullAccess, type Staff } from "../services/permissions";
 import { Access } from "../components/Access";
@@ -493,6 +494,12 @@ function Config({
           <span className="badge">{office.database} · Conectada</span>
         </div>
       )}
+      {!marketing && (
+        <YappySettings
+          offered={s.payments.includes("Yappy")}
+          enabled={s.yappyEnabled}
+        />
+      )}
       {marketing && (
         <>
           <h3>Cupones</h3>
@@ -981,7 +988,12 @@ function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
                   </div>
                 ))}
             </div>
-            {!quotes && !t.cancelled && (
+            <YappyReview
+              ticket={t}
+              save={save}
+              allowed={can(office.staff, "payments")}
+            />
+            {!quotes && !t.cancelled && (!t.yappy || t.stage > 0) && (
               <label>
                 Estado
                 <select
@@ -1012,6 +1024,7 @@ function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
                     <option
                       key={k}
                       disabled={
+                        (!!t.yappy && i === 0) ||
                         i > t.stage + 1 ||
                         ((i === 0 || t.stage === 0) &&
                           !can(office.staff, "payments"))
@@ -1030,7 +1043,9 @@ function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
                 onClick={() => {
                   if (
                     confirm(
-                      "¿Cancelar este pedido y devolver sus unidades al inventario? Esta acción es definitiva.",
+                      t.yappy
+                        ? "Comprueba en Yappy que no haya un pago recibido o en tránsito. Cancelar devuelve el stock y no reembolsa dinero. ¿Cancelar pedido?"
+                        : "¿Cancelar este pedido y devolver sus unidades al inventario? Esta acción es definitiva.",
                     )
                   )
                     void save(
@@ -1132,7 +1147,14 @@ export default function Admin() {
     B(true);
     E("");
     try {
-      await api(action, { ...data, revision: s.revision });
+      const result = await api<{ paid?: boolean }>(action, {
+        ...data,
+        revision: s.revision,
+      });
+      if (action === "yappyVerify" && !result.paid)
+        throw new Error(
+          "No se encontró un abono confirmado que coincida con este pedido.",
+        );
       O(await refresh(true));
       s.notify(notice);
       return true;

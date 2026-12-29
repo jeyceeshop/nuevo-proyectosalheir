@@ -25,6 +25,7 @@ const initial = {
   isAdmin: false,
   adminExpiresAt: 0,
   online: false,
+  yappyEnabled: false,
   user: null as Fields | null,
   orders: [] as Ticket[],
   quotes: [] as Ticket[],

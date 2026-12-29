@@ -1,3 +1,4 @@
+import { YappyPayment } from "../components/Yappy";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
@@ -26,7 +27,7 @@ function requestId() {
   ).join("");
 }
 const cities: Record<string, Record<string, string[]>> = geo;
-export function Receipt({ t }: { t: Ticket }) {
+export function Receipt({ t, buyer = false }: { t: Ticket; buyer?: boolean }) {
   const order = !t.id.startsWith("COT");
   return (
     <section className="box stack">
@@ -60,6 +61,7 @@ export function Receipt({ t }: { t: Ticket }) {
         </div>
       ))}
       <Amounts v={t.totals} />
+      {buyer && <YappyPayment ticket={t} />}
       <button className="btn" onClick={() => pdf(t)}>
         Descargar resumen PDF
       </button>
@@ -78,12 +80,12 @@ export function Tracking() {
       <div className="narrow stack">
         {item ? (
           <>
-            {!item.cancelled && item.stage === 0 && (
+            {!item.cancelled && !item.yappy && item.stage === 0 && (
               <div className="notice">
                 Pedido registrado. El pago se coordina por separado.
               </div>
             )}
-            <Receipt t={item} />
+            <Receipt t={item} buyer />
           </>
         ) : (
           <>
@@ -345,8 +347,10 @@ export default function Checkout() {
   return (
     <Page title="Finalizar compra">
       <div className="notice">
-        Al confirmar, guardaremos el pedido y reservaremos las unidades. El pago
-        se coordina por separado.
+        Al confirmar, guardaremos el pedido y reservaremos las unidades.{" "}
+        {s.yappyEnabled && watch("Pago") === "Yappy"
+          ? "Verás el alias de Yappy Comercial y la referencia para pagar al finalizar."
+          : "El pago se coordina por separado."}
       </div>
       <div className="stages">
         {steps.map((k, i) => (
@@ -367,7 +371,11 @@ export default function Checkout() {
             </p>
           )}
           {step === 3 && (
-            <p>Selecciona cómo prefieres pagar. No ingreses datos bancarios.</p>
+            <p>
+              {s.yappyEnabled && watch("Pago") === "Yappy"
+                ? "Pagarás en la app de Yappy. Aquí podrás verificar el abono sin compartir tu PIN."
+                : "Selecciona cómo prefieres pagar. No ingreses datos bancarios."}
+            </p>
           )}
           {error && (
             <div className="error" role="alert">

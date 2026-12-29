@@ -1,3 +1,4 @@
+import { checkDirectory, verifyYappy } from "./yappy.js";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
@@ -177,6 +178,12 @@ export function createHandler(rpc: Rpc) {
           if (token) setSession(token);
           return send({ id });
         }
+        case "yappyCheck":
+          await authorize(rpc, session, "settings");
+          await limit(rpc, "yappy:settings:" + ip, 5);
+          return send(await checkDirectory(rpc));
+        case "yappyVerify":
+          return send(await verifyYappy(rpc, session, input, ip));
         case "track": {
           await limit(rpc, "track:" + ip, 40);
           const email = emailSchema.parse(input.email),
