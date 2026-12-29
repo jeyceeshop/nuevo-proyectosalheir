@@ -1,3 +1,15 @@
+import {
+  LockKeyhole,
+  X,
+  Smartphone,
+  Landmark,
+  CreditCard,
+  Store,
+  Truck,
+  ShoppingBag,
+} from "lucide-react";
+import { change } from "../services/cart";
+import "../styles/checkout.css";
 import { YappyPayment } from "../components/Yappy";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -7,11 +19,11 @@ import { api, ApiError, issue } from "../services/api";
 
 import { useTotals } from "../hooks/useTotals";
 import { contact, company, schema, Form } from "../components/Forms";
-import { Page, Empty } from "../components/common";
+import { Page, Empty, Qty } from "../components/common";
 import { Lines, Amounts } from "../components/Cart";
 import { pdf } from "../services/pdf";
-import { stages, payments } from "../config/shop";
-import { usd } from "../utils";
+import { stages, payments, delivery } from "../config/shop";
+import { taxLabel, usd } from "../utils";
 import type { Fields, Ticket } from "../types";
 import geo from "../data/panama.json";
 import { search } from "../services/catalog";
@@ -248,13 +260,83 @@ export function Business() {
     </Page>
   );
 }
+const optional = [
+  "Código postal",
+  "Correo de facturación",
+  "Notas del pedido",
+  "Edificio o residencia",
+  "Apartamento",
+  "Referencias",
+  "Instrucciones de entrega",
+];
+const autocomplete: Fields = {
+  Nombre: "given-name",
+  Apellido: "family-name",
+  Correo: "email",
+  Teléfono: "tel",
+  "Dirección de facturación": "billing street-address",
+  "Código postal": "billing postal-code",
+  "Razón social": "organization",
+  Dirección: "shipping street-address",
+};
+function OrderLines() {
+  const s = useShop();
+  return s.cart.map((line) => {
+    const p = s.products.find((p) => p.id === line.id);
+    if (!p) return null;
+    const remaining =
+      p.stock -
+      s.cart.reduce(
+        (sum, x) =>
+          sum + (x.id === p.id && x.variant !== line.variant ? x.qty : 0),
+        0,
+      );
+    const update = (n: number) => {
+      const cart = change(s.cart, p, line.variant, n);
+      if (cart) s.patch({ cart });
+      else s.notify("Cantidad no disponible en inventario");
+    };
+    return (
+      <div key={line.id + line.variant} className="purchaseItem">
+        <button
+          type="button"
+          aria-label={"Eliminar " + p.name}
+          onClick={() => confirm("¿Eliminar este producto?") && update(0)}
+        >
+          <X />
+        </button>
+        <img width="54" height="54" src={p.images[0]} alt="" />
+        <div>
+          <Link to={"/producto/" + p.id}>{p.name}</Link>
+          {line.variant && <small>{line.variant}</small>}
+        </div>
+        <Qty
+          value={line.qty}
+          max={Math.min(remaining, 999)}
+          onChange={update}
+        />
+        <b>{usd(p.price * line.qty)}</b>
+      </div>
+    );
+  });
+}
 export default function Checkout() {
   const s = useShop(),
-    nav = useNavigate(),
-    [step, S] = useState(0),
-    [nonce] = useState(() => requestId()),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    nav = useNavigate();
+  const [nonce] = useState(requestId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [separate, setSeparate] = useState(
+    Boolean(
+      s.user?.Dirección &&
+      s.user.Dirección !== s.user["Dirección de facturación"],
+    ),
+  );
+  const initialDelivery =
+    new URLSearchParams(location.search).has("envio") &&
+    s.delivery.includes(delivery[1])
+      ? delivery[1]
+      : s.delivery[0];
   const {
     register,
     watch,
@@ -263,64 +345,49 @@ export default function Checkout() {
     setValue,
     formState: { errors },
   } = useForm<Fields>({
+    mode: "onTouched",
     defaultValues: {
       ...s.user,
       Tipo: "Persona natural",
       "Tipo de documento": "Cédula",
-      Entrega:
-        location.search.includes("envio") &&
-        s.delivery.includes("Entrega a domicilio")
-          ? "Entrega a domicilio"
-          : s.delivery[0],
+      Entrega: initialDelivery,
+      Pago:
+        s.payments.find(
+          (method) => initialDelivery !== delivery[1] || method !== payments[3],
+        ) || "",
     },
   });
-  const home = watch("Entrega") === "Entrega a domicilio",
+  const home = watch("Entrega") === delivery[1],
     region = watch("Provincia"),
     district = watch("Distrito"),
-    v = useTotals(false, home);
+    business = watch("Tipo") === "Empresa",
+    method = watch("Pago");
+  const v = useTotals(false, home);
+  const methods = s.payments.filter((k) => !home || k !== payments[3]);
   const opts: Record<string, string[]> = {
     "Tipo de documento": ["Cédula", "Pasaporte"],
     Tipo: ["Persona natural", "Empresa"],
-    Entrega: s.delivery,
     Provincia: Object.keys(cities),
     Distrito: Object.keys(cities[region] || {}),
     Corregimiento: cities[region]?.[district] || [],
-    Pago: s.payments.filter((k) => !home || k !== payments[3]),
   };
-  const steps = [
-    "Información personal",
-    "Facturación",
-    "Entrega",
-    "Forma de pago",
-    "Confirmación",
-  ];
-  const fields = [
-    [...contact, "Tipo de documento", "Documento"],
-    [
-      "Tipo",
-      ...(watch("Tipo") === "Empresa" ? company : []),
-      "Dirección de facturación",
-      "Correo de facturación",
-    ],
-    [
-      "Entrega",
-      ...(home
-        ? [
-            "Provincia",
-            "Distrito",
-            "Corregimiento",
-            "Dirección",
-            "Calle",
-            "Edificio o residencia",
-            "Apartamento",
-            "Referencias",
-            "Instrucciones de entrega",
-          ]
-        : []),
-    ],
-    ["Pago"],
-  ];
-  const optional = [
+  const explanations: Fields = {
+    Yappy: s.yappyButton
+      ? "Al confirmar el pedido podrás pagar con el botón de Yappy. Ten tu celular a mano."
+      : s.yappyEnabled
+        ? "Al confirmar verás el alias de Yappy Comercial y la referencia para pagar desde tu app."
+        : "Coordinaremos contigo el pago por Yappy después de confirmar el pedido.",
+    [payments[1]]:
+      "Coordinaremos el pago con tarjeta al recibir tu pedido. No ingreses los datos de tu tarjeta aquí.",
+    [payments[2]]: "Te compartiremos los datos bancarios al recibir tu pedido.",
+    [payments[3]]: "Paga en tienda al retirar tus productos.",
+  };
+  const shipping = [
+    "Provincia",
+    "Distrito",
+    "Corregimiento",
+    "Calle",
+    ...(separate ? ["Dirección"] : []),
     "Edificio o residencia",
     "Apartamento",
     "Referencias",
@@ -328,17 +395,36 @@ export default function Checkout() {
   ];
   if (!s.cart.length) return <Empty text="Tu carrito está vacío" />;
   async function submit() {
-    if (busy) return;
+    if (busy || !s.online) return;
     setError("");
-    if (!(await trigger(fields[step], { shouldFocus: true }))) return;
-    if (step < 3) {
-      S(step + 1);
-      window.scrollTo(0, 0);
+    const keys = [
+      ...contact,
+      "Tipo de documento",
+      "Documento",
+      "Tipo",
+      ...(business ? company : []),
+      "Dirección de facturación",
+      "Código postal",
+      "Correo de facturación",
+      "Notas del pedido",
+      "Entrega",
+      ...(home ? shipping : []),
+      "Pago",
+    ];
+    if (!(await trigger(keys, { shouldFocus: true }))) return;
+    const customer = Object.fromEntries(
+      keys.map((k) => [k, getValues(k)?.trim()]),
+    );
+    customer["Correo de facturación"] ||= customer.Correo;
+    if (home && !separate)
+      customer.Dirección = customer["Dirección de facturación"];
+    if (
+      !s.delivery.includes(customer.Entrega) ||
+      !methods.includes(customer.Pago)
+    ) {
+      setError("Revisa las opciones de envío y pago disponibles.");
       return;
     }
-    const customer = Object.fromEntries(
-      fields.flat().map((k) => [k, getValues(k)]),
-    );
     setBusy(true);
     try {
       const { id } = await api<{ id: string }>("order", {
@@ -361,123 +447,248 @@ export default function Checkout() {
       setBusy(false);
     }
   }
+  function field(k: string, wide = false, placeholder = "") {
+    const opt = optional.includes(k);
+    const props = {
+      ...register(k, {
+        validate: (value) =>
+          (opt && !value?.trim()) ||
+          (opts[k]
+            ? opts[k].includes(value) || "Selecciona una opción"
+            : schema(k).safeParse(value || "").error?.issues[0].message ||
+              true),
+        onChange: () => {
+          if (k === "Provincia") setValue("Distrito", "");
+          if (k === "Provincia" || k === "Distrito")
+            setValue("Corregimiento", "");
+        },
+      }),
+      "aria-label": k === "Tipo" ? "Facturar a" : k,
+      "aria-invalid": !!errors[k],
+      "aria-required": !opt,
+      autoComplete: autocomplete[k],
+    };
+    return (
+      <label key={k} className={wide ? "wide" : ""}>
+        {k === "Tipo" ? "Facturar a" : k}{" "}
+        {opt ? <span>(opcional)</span> : <em aria-hidden="true">*</em>}
+        {opts[k] ? (
+          <select {...props}>
+            <option value="">Seleccionar</option>
+            {opts[k].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        ) : k === "Notas del pedido" ? (
+          <textarea
+            {...props}
+            placeholder={placeholder}
+            rows={3}
+            maxLength={220}
+          />
+        ) : (
+          <input
+            {...props}
+            placeholder={placeholder}
+            inputMode={
+              k === "Teléfono" ? "tel" : k.includes("Correo") ? "email" : "text"
+            }
+          />
+        )}
+        {errors[k] && <small role="alert">{errors[k].message}</small>}
+      </label>
+    );
+  }
   return (
-    <Page title="Finalizar compra">
-      <div className="notice">
-        Al confirmar, guardaremos el pedido y reservaremos las unidades.{" "}
-        {s.yappyButton && watch("Pago") === "Yappy"
-          ? "Podrás pagar con el botón de Yappy en la confirmación del pedido."
-          : s.yappyEnabled && watch("Pago") === "Yappy"
-            ? "Verás el alias de Yappy Comercial y la referencia para pagar al finalizar."
-            : "El pago se coordina por separado."}
-      </div>
-      <div className="stages">
-        {steps.map((k, i) => (
-          <span key={k} className={step >= i ? "done" : ""}>
-            {i + 1}. {k}
-          </span>
-        ))}
-      </div>
-      <div className="checkout">
-        <div className="box stack">
-          <h2>{steps[step]}</h2>
-          {!step && !s.user && (
-            <p>
-              Continúa como invitado o{" "}
+    <form
+      className="purchase"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <h1 className="sr-only">Finalizar compra</h1>
+      <fieldset disabled={busy} className="purchaseGrid">
+        <section className="billing">
+          <div className="row between flex-wrap">
+            <h2>Detalles de facturación</h2>
+            {!s.user && (
               <Link className="link" to="/cuenta">
-                inicia sesión
+                Iniciar sesión
               </Link>
-            </p>
-          )}
-          {step === 3 && (
-            <p>
-              {s.yappyButton && watch("Pago") === "Yappy"
-                ? "Confirma el pago en tu app. El pedido se actualizará automáticamente."
-                : s.yappyEnabled && watch("Pago") === "Yappy"
-                  ? "Pagarás en la app de Yappy. Aquí podrás verificar el abono sin compartir tu PIN."
-                  : "Selecciona cómo prefieres pagar. No ingreses datos bancarios."}
-            </p>
-          )}
+            )}
+          </div>
+          <div className="purchaseFields">
+            {field("Nombre")}
+            {field("Apellido")}
+            {field("Tipo de documento")}
+            {field("Documento")}
+            {field("Tipo", true)}
+            {business && (
+              <>
+                {field("Razón social", true)}
+                {field("RUC")}
+                {field("DV")}
+              </>
+            )}
+            <label>
+              País / Región
+              <input readOnly value="Panamá" />
+            </label>
+            {field("Código postal")}
+            {field(
+              "Dirección de facturación",
+              true,
+              "Ciudad, calle, casa o edificio",
+            )}
+            {field("Teléfono", false, "6XXX-XXXX")}
+            {field("Correo")}
+            {field(
+              "Correo de facturación",
+              true,
+              "Dejar en blanco para usar el mismo correo",
+            )}
+            {field(
+              "Notas del pedido",
+              true,
+              "Escribe aquí cualquier indicación para tu pedido.",
+            )}
+          </div>
+        </section>
+        <section className="purchaseSummary">
+          <h2>Tu pedido</h2>
+          <div className="purchaseCard">
+            <div className="row between purchaseHeading">
+              <span>Producto</span>
+              <span>Subtotal</span>
+            </div>
+            <OrderLines />
+            <div className="row between">
+              Subtotal <b>{usd(v.subtotal)}</b>
+            </div>
+            {!!v.discount && (
+              <div className="row between purchaseDiscount">
+                Cupón {s.coupon} <b>−{usd(v.discount)}</b>
+              </div>
+            )}
+            <fieldset className="purchaseShipping">
+              <legend>Envío</legend>
+              {s.delivery.map((k) => (
+                <label key={k}>
+                  <input
+                    type="radio"
+                    value={k}
+                    {...register("Entrega", {
+                      onChange: (e) => {
+                        if (
+                          e.target.value === delivery[1] &&
+                          method === payments[3]
+                        )
+                          setValue(
+                            "Pago",
+                            s.payments.find((m) => m !== payments[3]) || "",
+                          );
+                      },
+                    })}
+                  />
+                  {k === delivery[1] ? <Truck /> : <Store />}
+                  {k}
+                  <b>
+                    {k === delivery[1] && Number(s.settings.Envío)
+                      ? usd(+s.settings.Envío)
+                      : "Gratis"}
+                  </b>
+                </label>
+              ))}
+              {!s.delivery.length && (
+                <p role="alert">Sin opciones de entrega disponibles.</p>
+              )}
+            </fieldset>
+            {home && (
+              <div className="purchaseFields">
+                <label className="purchaseCheck wide">
+                  <input
+                    type="checkbox"
+                    checked={separate}
+                    onChange={(e) => setSeparate(e.target.checked)}
+                  />
+                  Enviar a una dirección diferente
+                </label>
+                {shipping.map((k) =>
+                  field(
+                    k,
+                    [
+                      "Dirección",
+                      "Referencias",
+                      "Instrucciones de entrega",
+                    ].includes(k),
+                  ),
+                )}
+              </div>
+            )}
+            <div className="row between">
+              {taxLabel(v.taxRate)} <b>{usd(v.tax)}</b>
+            </div>
+            <div className="row between purchaseTotal" aria-live="polite">
+              Total <strong>{usd(v.total)}</strong>
+            </div>
+          </div>
+          <fieldset className="purchaseMethods">
+            <legend>Forma de pago</legend>
+            {methods.map((k) => {
+              const Icon =
+                [Smartphone, CreditCard, Landmark, ShoppingBag][
+                  payments.indexOf(k)
+                ] || CreditCard;
+              return (
+                <div key={k}>
+                  <label>
+                    <input type="radio" value={k} {...register("Pago")} />
+                    <Icon />
+                    {k}
+                  </label>
+                  {method === k && <p>{explanations[k]}</p>}
+                </div>
+              );
+            })}
+            {!methods.length && (
+              <p role="alert">No hay métodos de pago para esta entrega.</p>
+            )}
+          </fieldset>
+          <p className="purchasePrivacy">
+            Usaremos tus datos para procesar el pedido según nuestra{" "}
+            <Link to="/privacidad" target="_blank" rel="noopener">
+              política de privacidad
+            </Link>
+            .
+          </p>
+          <label className="purchaseCheck">
+            <input type="checkbox" required />
+            <span>
+              He leído y acepto los{" "}
+              <Link to="/terminos" target="_blank" rel="noopener">
+                términos y condiciones
+              </Link>{" "}
+              <em aria-hidden="true">*</em>
+            </span>
+          </label>
           {error && (
             <div className="error" role="alert">
               {error}
             </div>
           )}
-          <form
-            className="form"
-            autoComplete="off"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
+          <button
+            type="submit"
+            className="btn"
+            disabled={
+              busy || !s.online || !methods.length || !s.delivery.length
+            }
           >
-            {fields[step].map((k) => {
-              const field = register(k, {
-                validate: (v) =>
-                  optional.includes(k) ||
-                  (opts[k]
-                    ? opts[k].includes(v) || "Selecciona una opción"
-                    : schema(k).safeParse(v).error?.issues[0].message || true),
-                onChange: () => {
-                  if (k === "Provincia") setValue("Distrito", "");
-                  if (["Provincia", "Distrito"].includes(k))
-                    setValue("Corregimiento", "");
-                  if (k === "Entrega") setValue("Pago", "");
-                },
-              });
-              return (
-                <label key={k}>
-                  {k}
-                  {optional.includes(k) && " (opcional)"}
-                  {opts[k] ? (
-                    <select {...field}>
-                      <option value="">Seleccionar</option>
-                      {opts[k].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      {...field}
-                      inputMode={
-                        k === "Teléfono"
-                          ? "tel"
-                          : k.includes("Correo")
-                            ? "email"
-                            : "text"
-                      }
-                    />
-                  )}
-                  <small role="alert">{errors[k]?.message}</small>
-                </label>
-              );
-            })}
-            <div className="row wide flex-wrap">
-              {step > 0 && (
-                <button type="button" onClick={() => S(step - 1)}>
-                  Anterior
-                </button>
-              )}
-              <button
-                className="btn"
-                type="submit"
-                disabled={busy || !s.online}
-              >
-                {busy
-                  ? "Guardando…"
-                  : step === 3
-                    ? "Confirmar pedido"
-                    : "Continuar"}
-              </button>
-            </div>
-          </form>
-        </div>
-        <div className="box stack">
-          <h2>Tu pedido</h2>
-          <Lines read />
-          <Amounts v={v} />
-        </div>
-      </div>
-    </Page>
+            <LockKeyhole />
+            {busy ? "Guardando…" : "Confirmar pedido"}
+          </button>
+        </section>
+      </fieldset>
+    </form>
   );
 }

@@ -65,6 +65,7 @@ export function Qty({
   return (
     <div className="qty">
       <button
+        type="button"
         aria-label="Reducir"
         disabled={value <= 1}
         onClick={() => onChange(value - 1)}
@@ -73,6 +74,7 @@ export function Qty({
       </button>
       {value}
       <button
+        type="button"
         aria-label="Aumentar"
         disabled={value >= max}
         onClick={() => onChange(value + 1)}

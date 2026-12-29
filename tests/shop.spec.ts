@@ -118,7 +118,38 @@ for (const width of [390, 1440])
     await shot(p, "carrito" + width);
     await p.locator("main a").filter({ hasText: "Finalizar compra" }).click();
     await p.getByLabel("Nombre", { exact: true }).waitFor();
-    await shot(p, "checkout" + width);
+    await expect(
+      p.getByRole("button", { name: "Continuar", exact: true }),
+    ).toHaveCount(0);
+    await expect(p.getByRole("radio", { name: "Yappy" })).toBeChecked();
+    await expect(p.locator(".purchaseTotal")).toContainText("$654.83");
+    await expect(p.locator(".purchaseDiscount")).toContainText("ALHEIR10");
+    await expect(p.locator(".purchaseSummary")).toContainText("ITBMS (7 %)");
+    await expect(p.locator(".purchaseSummary")).toContainText("$42.84");
+    expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      width,
+    );
+    if (width === 390) {
+      for (const size of [320, 390, 430, 768, 900, 390]) {
+        await p.setViewportSize({ width: size, height: 844 });
+        expect(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(size);
+        const item = p.locator(".purchaseItem");
+        await expect(item.locator("img")).toBeVisible();
+        const controls = await item.locator(".qty").boundingBox(),
+          price = await item.locator("b").boundingBox();
+        expect(controls!.x + controls!.width).toBeLessThanOrEqual(price!.x);
+      }
+    }
+    await p.screenshot({
+      fullPage: true,
+      path: "test-results/checkout" + width + ".png",
+    });
+    await p.getByRole("button", { name: "Aumentar", exact: true }).click();
+    await expect(p.locator(".purchaseTotal")).not.toContainText("$654.83");
+    await p.getByRole("button", { name: "Reducir", exact: true }).click();
+    await expect(p.locator(".purchaseTotal")).toContainText("$654.83");
     for (const [name, value] of Object.entries({
       Nombre: "Alex",
       Apellido: "Ejemplo",
@@ -127,13 +158,18 @@ for (const width of [390, 1440])
       Documento: "8-000-0000",
     }))
       await p.getByLabel(name, { exact: true }).fill(value);
-    const next = p.getByRole("button", { name: "Continuar", exact: true });
-    await next.click();
     await p.getByLabel("Dirección de facturación").fill("Calle Demo");
-    await p.getByLabel("Correo de facturación").fill("alex@example.com");
-    await next.click();
+    await p.getByLabel("Notas del pedido").fill("Llamar al llegar");
     if (width === 1440) {
-      await p.locator('[name="Entrega"]').selectOption("Entrega a domicilio");
+      await p.getByRole("radio", { name: "Pago al retirar" }).check();
+      await p.getByRole("radio", { name: /Entrega a domicilio/ }).check();
+      await expect(
+        p.getByRole("radio", { name: "Pago al retirar" }),
+      ).toHaveCount(0);
+      await expect(p.getByRole("radio", { name: "Yappy" })).toBeChecked();
+      await expect(p.locator(".purchaseTotal")).toContainText("$659.83");
+      await p.getByLabel("Enviar a una dirección diferente").check();
+      await p.getByLabel("Correo de facturación").fill("factura@example.com");
       for (const [name, value] of Object.entries({
         Provincia: "Panamá",
         Distrito: "Panamá",
@@ -143,9 +179,21 @@ for (const width of [390, 1440])
       await p.getByLabel("Dirección", { exact: true }).fill("Demo 123");
       await p.getByLabel("Calle", { exact: true }).fill("Demo");
     }
-    await next.click();
-    await p.locator('[name="Pago"]').selectOption("Yappy");
+    const terms = p.getByRole("checkbox", { name: /He leído y acepto/ });
     await p.getByText("Confirmar pedido").click();
+    await expect(terms).toBeFocused();
+    await terms.check();
+    const order = p.waitForRequest(
+      (r) =>
+        r.url().endsWith("/api/shop") && r.postDataJSON().action === "order",
+    );
+    await p.getByText("Confirmar pedido").click();
+    expect((await order).postDataJSON().customer).toMatchObject({
+      "Notas del pedido": "Llamar al llegar",
+      "Correo de facturación":
+        width === 1440 ? "factura@example.com" : "alex@example.com",
+      Pago: "Yappy",
+    });
     await expect(p.getByText("Confirmación de pedido").last()).toBeVisible();
     await expect(p.getByText("ITBMS (7 %)")).toContainText("$42.84");
     await expect(

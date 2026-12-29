@@ -68,14 +68,18 @@ function customerData(data: unknown, quote: boolean) {
         ? ["Provincia", "Distrito", "Corregimiento", "Dirección", "Calle"]
         : []),
     ],
-    home
-      ? [
-          "Edificio o residencia",
-          "Apartamento",
-          "Referencias",
-          "Instrucciones de entrega",
-        ]
-      : [],
+    [
+      "Código postal",
+      "Notas del pedido",
+      ...(home
+        ? [
+            "Edificio o residencia",
+            "Apartamento",
+            "Referencias",
+            "Instrucciones de entrega",
+          ]
+        : []),
+    ],
   );
   if (
     !["Cédula", "Pasaporte"].includes(customer["Tipo de documento"]) ||

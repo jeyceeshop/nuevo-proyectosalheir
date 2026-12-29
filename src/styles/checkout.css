@@ -1,0 +1,329 @@
+.purchase {
+  background: linear-gradient(to right, #f4f7fb 50%, #edf2f8 50%);
+  color: var(--navy);
+}
+.purchaseGrid {
+  width: min(92%, 1180px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: auto;
+  gap: clamp(42px, 6vw, 88px);
+  padding-block: clamp(28px, 3vw, 48px) 68px;
+  align-items: start;
+}
+.purchase h2 {
+  font-size: clamp(20px, 1.5vw, 24px);
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+}
+.purchase .link {
+  font-size: 13px;
+}
+.purchase .billing > .row,
+.purchaseSummary > h2 {
+  margin-bottom: 22px;
+}
+.purchaseSummary > h2 {
+  text-align: center;
+}
+.purchaseFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 18px;
+}
+.purchase label {
+  font-weight: 570;
+  color: #273e59;
+}
+.purchaseFields label > span {
+  font-weight: 420;
+  color: var(--dim);
+}
+.purchase em {
+  font-style: normal;
+  color: #be3030;
+}
+.purchaseFields :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  color: var(--ink);
+  background: white;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #d6dfe9;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 420;
+  line-height: 1.5;
+}
+.purchaseFields :is(input:not([type="checkbox"]), select) {
+  height: 44px;
+}
+.purchaseFields input[readonly] {
+  background: #eaf0f7;
+  color: var(--dim);
+}
+.purchaseFields textarea {
+  resize: vertical;
+}
+.purchaseFields [aria-invalid="true"] {
+  border-color: #c43232;
+}
+.purchase :is(input, select, textarea) {
+  scroll-margin-top: 180px;
+  accent-color: var(--blue);
+}
+.purchase :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.purchase :is(input[type="radio"], input[type="checkbox"]) {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+}
+.purchaseCard {
+  padding: 4px 24px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 3px 18px #152b4a07;
+  border: 1px solid #dfe6f0;
+  font-variant-numeric: tabular-nums;
+}
+.purchaseCard > * {
+  padding-block: 14px;
+}
+.purchaseCard > * + * {
+  border-top: 1px solid var(--border);
+}
+.purchaseCard > .row {
+  font-weight: 570;
+}
+.purchaseCard > .purchaseHeading {
+  font-size: 12px;
+  font-weight: 730;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.purchaseItem {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 25px 54px 1fr auto;
+  grid-template-areas: "remove photo name price" "remove photo qty price";
+  gap: 7px 12px;
+}
+.purchaseItem > div:not(.qty) {
+  grid-area: name;
+}
+.purchaseItem > b {
+  grid-area: price;
+  justify-self: end;
+}
+.purchaseItem > button {
+  grid-area: remove;
+  color: var(--muted);
+  justify-content: center;
+  height: 36px;
+}
+.purchaseItem > button:hover {
+  color: #b7212e;
+}
+.purchaseItem > button svg {
+  width: 16px;
+}
+.purchaseItem img {
+  grid-area: photo;
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+}
+.purchaseItem a {
+  font-size: 13px;
+  font-weight: 620;
+}
+.purchaseItem .qty {
+  grid-area: qty;
+  width: fit-content;
+  font-size: 13px;
+  gap: 4px;
+}
+.purchaseItem .qty button {
+  width: 31px;
+  height: 30px;
+}
+.purchaseItem .qty svg {
+  width: 14px;
+}
+.purchaseDiscount {
+  color: #06794d;
+}
+.purchaseShipping legend,
+.purchaseMethods legend {
+  float: left;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.purchaseShipping label,
+.purchaseMethods label,
+.purchaseCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.purchaseShipping label,
+.purchaseMethods label {
+  clear: both;
+  font-size: 14px;
+  padding: 9px 0;
+}
+.purchaseShipping label:last-child {
+  padding-bottom: 3px;
+}
+.purchaseShipping label b {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.purchase label:has(input:checked) {
+  color: var(--blue);
+}
+.purchaseCard > .purchaseTotal {
+  font-size: 18px;
+  font-weight: 720;
+}
+.purchaseTotal strong {
+  font-family: var(--title);
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  font-weight: 820;
+  color: var(--blue);
+}
+.purchaseMethods {
+  margin-top: 22px;
+}
+.purchaseMethods legend {
+  font-size: 17px;
+}
+.purchaseMethods > div {
+  clear: both;
+  border-bottom: 1px solid #d8e1ec;
+  padding-block: 3px;
+}
+.purchaseMethods p {
+  border-radius: 9px;
+  background: white;
+  color: var(--dim);
+  padding: 12px 16px;
+  margin: 2px 0 10px;
+  font-size: 13px;
+}
+.purchasePrivacy {
+  margin: 18px 0 14px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.purchase :is(.purchasePrivacy, .purchaseCheck) a {
+  font-weight: 650;
+  color: var(--blue);
+}
+.purchase :is(.purchasePrivacy, .purchaseCheck) a:hover {
+  text-decoration: underline;
+}
+.purchase .purchaseCheck {
+  align-items: start;
+  font-weight: 480;
+  min-height: 22px;
+}
+.purchaseCheck input[type="checkbox"] {
+  margin-top: 2px;
+}
+.purchaseSummary > .btn {
+  width: 100%;
+  margin-top: 20px;
+  min-height: 51px;
+  font-size: 16px;
+  border-radius: 9px;
+}
+.purchaseSummary > .error {
+  margin-top: 14px;
+}
+@media (max-width: 1040px) {
+  .purchaseCard {
+    padding-inline: 16px;
+  }
+  .purchaseItem {
+    gap: 8px;
+    grid-template-columns: 22px 42px 1fr auto;
+  }
+  .purchaseFields {
+    gap: 14px 12px;
+  }
+}
+@media (max-width: 850px) {
+  .purchase {
+    background: #f4f7fb;
+  }
+  .purchaseGrid {
+    grid-template-columns: 1fr;
+    width: min(91%, 610px);
+    gap: 28px;
+    padding-bottom: 48px;
+  }
+  .purchaseSummary > h2 {
+    text-align: left;
+  }
+  .purchase .billing > .row,
+  .purchaseSummary > h2 {
+    margin-bottom: 16px;
+  }
+  .purchaseFields :is(input:not([type="checkbox"]), select, textarea) {
+    font-size: 16px;
+  }
+  .purchaseItem .qty button {
+    height: 36px;
+    width: 36px;
+  }
+  .purchaseItem > button {
+    height: 44px;
+  }
+}
+@media (max-width: 540px) {
+  .billing .row {
+    gap: 6px 15px;
+  }
+  .purchaseFields label {
+    grid-column: 1/-1;
+  }
+  .purchaseFields
+    label:has(
+      input[name="Nombre"],
+      input[name="Apellido"],
+      input[name="DV"],
+      input[name="RUC"]
+    ) {
+    grid-column: auto;
+  }
+  .purchaseItem {
+    grid-template-columns: 24px 44px 1fr auto;
+    grid-template-areas: "remove photo name name" "remove photo qty price";
+  }
+}
+@media (max-width: 375px) {
+  .purchaseItem {
+    grid-template-columns: 24px 44px 1fr auto;
+    grid-template-areas: "remove photo name name" "qty qty qty price";
+  }
+  .purchaseCard {
+    padding-inline: 12px;
+  }
+  .purchaseShipping label {
+    gap: 7px;
+    font-size: 13px;
+  }
+}
