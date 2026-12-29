@@ -39,6 +39,7 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
       centAction(rpc, scoped, "centStart", undefined, "60000000");
     const before = await rpc("pricing", {});
     let merchantFailure = true;
+    let epochTime: number | undefined;
     const requests: { url: string; body: Record<string, string> }[] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       requests.push({ url, body: JSON.parse(String(init.body)) });
@@ -52,7 +53,7 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
         );
       return Response.json({
         body: url.endsWith("/merchant")
-          ? { token: randomUUID() }
+          ? { token: randomUUID(), epochTime }
           : {
               transactionId: 1735555000000,
               documentName: "local",
@@ -70,11 +71,30 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     expect(error.message).toContain("Revisar domain");
     expect(error.message).not.toContain(key);
     merchantFailure = false;
-    expect(await validate()).toEqual({ domain });
-    expect(requests.map((r) => r.url.endsWith("/validate/merchant"))).toEqual([
+    expect(await validate()).toEqual({
+      domain,
+      serverTime: expect.any(Number),
+      unit: null,
+      offset: null,
+    });
+    for (const unit of ["segundos", "milisegundos"]) {
+      const now = Date.now() - 60000;
+      epochTime = unit === "segundos" ? Math.floor(now / 1000) : now;
+      const check = await validate();
+      expect(check).toEqual({
+        domain,
+        serverTime: expect.any(Number),
+        unit,
+        offset: expect.any(Number),
+      });
+      expect((check as { offset: number }).offset).toBeLessThanOrEqual(-60);
+      expect((check as { offset: number }).offset).toBeGreaterThan(-65);
+    }
+    epochTime = undefined;
+    expect(requests).toHaveLength(4);
+    expect(requests.every((r) => r.url.endsWith("/validate/merchant"))).toBe(
       true,
-      true,
-    ]);
+    );
     expect(await centAction(rpc, session, "centOwner")).toMatchObject({
       status: "none",
     });

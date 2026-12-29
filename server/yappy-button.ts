@@ -315,8 +315,24 @@ export async function centAction(
     }
     if (action === "centValidate") {
       await limit(rpc, "cent:validate:" + staff.id, 8);
-      await validate(cfg);
-      return { domain: cfg.domain };
+      const start = Date.now();
+      const { epochTime } = await validate(cfg);
+      const serverTime = Date.now();
+      // Normalizar solo para comparar relojes. La orden V2 conserva el epochTime original.
+      const digits = String(epochTime).length;
+      const unit =
+        digits === 10 ? "segundos" : digits === 13 ? "milisegundos" : null;
+      const providerTime =
+        epochTime && unit ? epochTime * (unit === "segundos" ? 1000 : 1) : null;
+      return {
+        domain: cfg.domain,
+        serverTime,
+        unit,
+        offset:
+          providerTime === null
+            ? null
+            : Math.round((providerTime - (start + serverTime) / 2) / 1000),
+      };
     }
     await limit(rpc, "cent:open:" + staff.id, 5);
     return rpc("cent_open", {

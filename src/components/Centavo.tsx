@@ -24,12 +24,21 @@ type Diagnostics = {
   button: boolean;
 };
 
+type Validation = {
+  domain: string;
+  serverTime: number;
+  unit: "segundos" | "milisegundos" | null;
+  offset: number | null;
+};
+
 export function CentavoSettings() {
   const [report, setReport] = useState<Diagnostics>();
   const [result, set] = useState<Result>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
-  const [validated, setValidated] = useState("");
+  const [validated, setValidated] = useState<
+    Validation & { browserOffset: number }
+  >();
   async function check() {
     lock(true);
     fail("");
@@ -100,6 +109,53 @@ export function CentavoSettings() {
           </small>
         </div>
       )}
+      <button
+        className="link"
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          lock(true);
+          fail("");
+          setValidated(undefined);
+          try {
+            const data = await api<Validation>("centValidate");
+            setValidated({
+              ...data,
+              browserOffset: Math.round((Date.now() - data.serverTime) / 1000),
+            });
+          } catch (err) {
+            fail(issue(err));
+          } finally {
+            lock(false);
+          }
+        }}
+      >
+        Validar comercio y hora
+      </button>
+      {validated ? (
+        <div className="stack" role="status">
+          <strong>Yappy autorizó el comercio para {validated.domain}.</strong>
+          <span>
+            {validated.offset === null
+              ? "Yappy no devolvió una hora reconocible."
+              : `Hora de Yappy en ${validated.unit} · Diferencia aproximada con el servidor de la tienda de ${validated.offset} s.`}
+          </span>
+          <span>
+            Diferencia aproximada entre este dispositivo y el servidor de la
+            tienda de {validated.browserOffset} s.
+          </span>
+          <small>
+            La latencia puede afectar estas cifras. Esta consulta no generó
+            ningún cobro.
+          </small>
+        </div>
+      ) : (
+        <small>
+          Compara la hora de Yappy, la tienda y este dispositivo sin abrir una
+          orden.
+        </small>
+      )}
+      {error && <p role="alert">{error}</p>}
       <h3>Cobro privado del propietario</h3>
       <p>
         El importe es de <strong>B/.0.01</strong>. Es un pago real y solo se
@@ -117,38 +173,8 @@ export function CentavoSettings() {
           solo consulta la referencia anterior.
         </small>
       )}
-      {error && <p role="alert">{error}</p>}
       {result && !closed && (
         <>
-          <button
-            className="link"
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              lock(true);
-              fail("");
-              setValidated("");
-              try {
-                const { domain } = await api<{ domain: string }>(
-                  "centValidate",
-                );
-                setValidated(domain);
-              } catch (err) {
-                fail(issue(err));
-              } finally {
-                lock(false);
-              }
-            }}
-          >
-            Validar comercio
-          </button>
-          <small role="status">
-            {validated
-              ? "Yappy autorizó el comercio para " +
-                validated +
-                ". No se generó ningún cobro."
-              : "Comprueba el ID y dominio con Yappy sin crear una orden ni cerrar tu sesión."}
-          </small>
           <small>
             Al continuar se cerrará tu sesión de administración. Tendrás 15
             minutos para iniciar el pago. Una vez iniciado, sigue el plazo que

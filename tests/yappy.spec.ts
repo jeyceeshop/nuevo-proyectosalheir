@@ -454,3 +454,72 @@ test("el producto de un centavo permite pagar desde el checkout sin entrar al pa
   expect(orders).toBe(1);
   expect(starts).toBe(1);
 });
+
+test("el propietario revisa el checkout y la hora de Yappy aunque el cobro anterior siga pendiente", async ({
+  page,
+}) => {
+  const actions: string[] = [];
+  const domain = "https://alheir.example.org";
+  await page.route("**/api/shop", async (route) => {
+    const { action } = route.request().postDataJSON();
+    if (action === "load") {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (json.office) json.office.centavo = true;
+      return route.fulfill({ response, json });
+    }
+    if (
+      action.startsWith("cent") ||
+      action === "order" ||
+      action === "yappyStart"
+    ) {
+      actions.push(action);
+      if (action === "centOwner")
+        return route.fulfill({
+          json: { status: "pending", orderId: "A1234567890123" },
+        });
+      if (action === "centDiagnostics")
+        return route.fulfill({
+          json: {
+            domain,
+            updates: false,
+            product: true,
+            method: true,
+            button: true,
+          },
+        });
+      if (action === "centValidate")
+        return route.fulfill({
+          json: {
+            domain,
+            unit: "milisegundos",
+            serverTime: Date.now(),
+            offset: -75,
+          },
+        });
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto("/admin");
+  await page
+    .getByLabel("PIN de administración", { exact: true })
+    .fill(process.env.PLAYWRIGHT_PIN!);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Configuración", exact: true })
+    .click();
+  await expect(page.getByText(/A1234567890123/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Revisar configuración del checkout" })
+    .click();
+  await expect(
+    page.getByText(/Aplica 007_actualizaciones_tienda/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Validar comercio y hora" }).click();
+  await expect(page.getByText(/milisegundos.*-75 s/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Continuar al pago/ }),
+  ).toHaveCount(0);
+  expect(actions).toEqual(["centOwner", "centDiagnostics", "centValidate"]);
+});
