@@ -119,6 +119,7 @@ function App() {
                 <Route path="favoritos" element={<Collection />} />
                 <Route path="carrito" element={<Cart />} />
                 <Route path="checkout" element={<Checkout />} />
+                <Route path="checkout/centavo" element={<Checkout cent />} />
                 <Route path="confirmacion/:id" element={<Tracking />} />
                 <Route path="seguimiento" element={<Tracking />} />
                 <Route path="nosotros" element={<About />} />

@@ -1,5 +1,6 @@
 import { motion, MotionConfig } from "motion/react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { centProductId, centCheckout } from "../config/shop";
+import { Navigate, Link, useNavigate, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   Share2,
@@ -26,6 +27,7 @@ export default function ProductPage() {
   useEffect(() => {
     if (p) s.patch({ recent: uniq([p.id, ...s.recent]).slice(0, 12) });
   }, [id]);
+  if (id === centProductId) return <Navigate to={centCheckout} replace />;
   if (!p) return <Empty text="Producto no disponible" />;
   function buy(now = false) {
     if (p && s.add(p, qty, variant, "cart", !now) && now) nav("/checkout");

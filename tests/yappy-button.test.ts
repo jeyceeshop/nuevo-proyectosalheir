@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, vi, expect } from "vitest";
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -231,6 +232,134 @@ test("Botón V2 vincula sesión, importe y un único IPN firmado con el pedido",
     ).rejects.toThrow();
   } finally {
     server.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await db.pg.close();
+  }
+}, 30000);
+
+test("El checkout público de un centavo solo cobra el importe y el teléfono del pedido", async () => {
+  const db = await testDatabase();
+  try {
+    const sku = "ALH-YAPPY-01";
+    const sql = ["003_yappy", "004_yappy_boton", "006_producto_prueba"]
+      .map((name) => readFileSync("supabase/" + name + ".sql", "utf8"))
+      .join("\n");
+    vi.stubEnv("YAPPY_BUTTON_ENV", "centavo")
+      .stubEnv("PUBLIC_SITE_URL", "https://alheir.example.org")
+      .stubEnv("VERCEL_ENV", "production")
+      .stubEnv("YAPPY_MERCHANT_ID", randomUUID())
+      .stubEnv(
+        "YAPPY_BUTTON_SECRET",
+        Buffer.from(randomUUID() + ".test").toString("base64"),
+      );
+    expect((await snapshot(db.rpc, "", {})).store.centCheckout).toBe(false);
+    await db.pg.exec(sql);
+    await db.pg.exec(sql);
+    const { store } = await snapshot(db.rpc, "", {});
+    expect(store.centCheckout).toBe(true);
+    expect(store.products.filter((p) => p.id === sku)).toHaveLength(1);
+    const line = { id: sku, qty: 1, variant: "" };
+    const customer = {
+      Nombre: "Alex",
+      Apellido: "Ejemplo",
+      Correo: "alex@example.com",
+      Teléfono: "6123-4567",
+      Documento: "8-000-0000",
+      "Tipo de documento": "Cédula",
+      Tipo: "Persona natural",
+      "Correo de facturación": "alex@example.com",
+      "Dirección de facturación": "Panamá",
+      Entrega: "Sin envío",
+      Pago: "Yappy",
+    };
+    const input = {
+      action: "order",
+      lines: [line],
+      expectedTotal: 0.01,
+      acceptedTerms: true,
+      nonce: randomUUID(),
+      customer,
+    };
+    for (const change of [
+      { action: "quote" },
+      { acceptedTerms: false },
+      { coupon: "ALHEIR10" },
+      { expectedTotal: 0.02 },
+      { lines: [{ ...line, qty: 2 }] },
+      { lines: [line, { ...line, id: store.products[0].id }] },
+      { customer: { ...customer, Entrega: "Retiro en tienda" } },
+      { customer: { ...customer, Teléfono: "12345678" } },
+      { customer: { ...customer, Pago: "Pago al retirar" } },
+    ])
+      await expect(
+        place(db.rpc, "", { ...input, ...change }),
+      ).rejects.toThrow();
+    vi.stubEnv("YAPPY_BUTTON_ENV", "off");
+    await expect(place(db.rpc, "", input)).rejects.toThrow();
+    expect(
+      (await snapshot(db.rpc, "", {})).store.products.some((p) => p.id === sku),
+    ).toBe(false);
+    vi.stubEnv("YAPPY_BUTTON_ENV", "centavo");
+    const { id, token } = await place(db.rpc, "", input);
+    const session = mac("session", token!);
+    const starts: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (String(url).endsWith("/validate/merchant"))
+        return Response.json({
+          body: {
+            token: randomUUID(),
+            epochTime: Math.floor(Date.now() / 1000),
+          },
+        });
+      starts.push(JSON.parse(String(init.body)));
+      return Response.json({
+        body: {
+          token: randomUUID(),
+          documentName: "test",
+          transactionId: randomUUID(),
+        },
+      });
+    });
+    const start = (hash = session) =>
+      buttonAction(
+        db.rpc,
+        hash,
+        { id, action: "yappyStart", total: 999, aliasYappy: "60000000" },
+        "ip",
+      );
+    await expect(start("")).rejects.toThrow();
+    await start();
+    await expect(start()).rejects.toThrow();
+    await expect(
+      place(db.rpc, session, { ...input, nonce: randomUUID() }),
+    ).rejects.toThrow();
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({
+      total: "0.01",
+      subtotal: "0.01",
+      taxes: "0.00",
+      discount: "0.00",
+      aliasYappy: "61234567",
+      orderId: expect.stringMatching(/^[A-Z0-9]{15}$/),
+    });
+    const args = {
+      orderId: starts[0].orderId,
+      status: "E",
+      environment: "production",
+    };
+    await db.rpc("button_ipn", args);
+    await db.rpc("button_ipn", args);
+    const state = (await snapshot(db.rpc, session, {})).store;
+    expect(state.orders[0]).toMatchObject({ id, stage: 1, yappyStatus: "E" });
+    expect(state.products.find((p) => p.id === sku)?.stock).toBe(9);
+    expect(
+      (await db.pg.query("select * from alheir.yappy_receipts")).rows,
+    ).toHaveLength(1);
+    expect(
+      (await db.pg.query("select * from alheir.yappy_centavo")).rows,
+    ).toHaveLength(0);
+  } finally {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     await db.pg.close();

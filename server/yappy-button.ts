@@ -1,7 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import type { Totals, YappyEnvironment } from "../src/types/index.js";
+import { centProductId, centDelivery } from "../src/config/shop.js";
+import type { Ticket, Totals, YappyEnvironment } from "../src/types/index.js";
 import { Invalid, type Rpc } from "./db.js";
 import { authorize, limit } from "./auth.js";
 
@@ -18,9 +19,9 @@ export function buttonEnvironment(): YappyEnvironment | null {
   const env = process.env.YAPPY_BUTTON_ENV;
   return env === "sandbox" || env === "production" ? env : null;
 }
-function config(privatePayment = false) {
+function config(allowCent = false) {
   const environment =
-    privatePayment && process.env.YAPPY_BUTTON_ENV === "centavo"
+    allowCent && process.env.YAPPY_BUTTON_ENV === "centavo"
       ? "production"
       : buttonEnvironment();
   const {
@@ -65,13 +66,13 @@ const identifier = () =>
     { length: 15 },
     () => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[randomInt(36)],
   ).join("");
-async function ready(rpc: Rpc) {
-  const cfg = config();
+async function ready(rpc: Rpc, cent = false) {
+  const cfg = config(cent);
   if ((await rpc("button_ready", {})) !== true) throw unavailable();
   return cfg;
 }
-export async function prepareButton(rpc: Rpc) {
-  const { environment } = await ready(rpc);
+export async function prepareButton(rpc: Rpc, cent = false) {
+  const { environment } = await ready(rpc, cent);
   return { mode: "button" as const, environment, reference: identifier() };
 }
 type Step = "validate/merchant" | "payment-wc";
@@ -343,6 +344,15 @@ export async function centAction(
     throw failure;
   }
 }
+export function centPhone(raw: string) {
+  const phone = raw.replace(/^\+507/, "").replace(/[ -]/g, "");
+  if (!/^6[0-9]{7}$/.test(phone))
+    throw new Invalid(
+      "Indica un celular de Yappy de ocho cifras que empiece por 6.",
+    );
+  return phone;
+}
+
 export async function buttonAction(
   rpc: Rpc,
   session: string,
@@ -354,17 +364,56 @@ export async function buttonAction(
     .string()
     .regex(/^PA-[A-F0-9]{20}$/)
     .parse(input.id);
-  const cfg = config();
+  const cent = process.env.YAPPY_BUTTON_ENV === "centavo";
+  const cfg = config(cent);
   const args = { session, id, environment: cfg.environment };
   if (input.action === "yappyStatus") {
     await limit(rpc, "button:status:" + session, 240);
     return rpc("button_status", args);
   }
   await limit(rpc, "button:start:" + ip, 30);
+  if (cent) {
+    // La sesión determina los pedidos visibles y el teléfono se toma del pedido guardado.
+    // La RPC button_begin vuelve a verificar la sesión y bloquea intentos simultáneos.
+    const snapshot = await rpc<{
+      documents: Ticket[];
+      isAdmin: boolean;
+      config: { payments: string[] };
+    }>("snapshot", { session });
+    const order = snapshot?.documents.find((t) => t.id === id);
+    if (
+      !order ||
+      snapshot.isAdmin ||
+      !snapshot.config.payments.includes("Yappy") ||
+      order.items.length !== 1 ||
+      order.items[0].id !== centProductId ||
+      order.items[0].qty !== 1 ||
+      order.items[0].price !== 0.01 ||
+      order.customer.Entrega !== centDelivery ||
+      order.totals.total !== 0.01
+    )
+      throw new Invalid(
+        "El botón solo admite el producto de prueba de B/.0.01.",
+        403,
+      );
+    cfg.phone = centPhone(order.customer.Teléfono);
+    await limit(rpc, "cent:phone:" + cfg.phone, 3);
+    await limit(rpc, "cent:ip:" + ip, 6);
+    await limit(rpc, "cent:global", 30);
+  }
   const orderId = identifier();
   const attempt = { orderId, environment: cfg.environment };
   const totals = await rpc<Totals>("button_begin", { ...args, orderId });
   try {
+    if (
+      cent &&
+      (totals.total !== 0.01 ||
+        totals.subtotal !== 0.01 ||
+        totals.shipping ||
+        totals.tax ||
+        totals.discount)
+    )
+      throw unavailable();
     const prices = amounts(totals);
     const payment = await createPayment(cfg, orderId, prices);
     if (

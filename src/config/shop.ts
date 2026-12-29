@@ -74,3 +74,8 @@ export const stages = [
   "Entregado",
 ];
 export const adminEnabled = import.meta.env?.VITE_ADMIN !== "false";
+
+// El enlace público reserva una sola unidad, sin mezclarla con el carrito.
+export const centProductId = "ALH-YAPPY-01";
+export const centCheckout = "/checkout/centavo";
+export const centDelivery = "Sin envío";

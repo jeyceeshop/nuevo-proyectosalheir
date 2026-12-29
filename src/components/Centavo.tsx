@@ -48,6 +48,13 @@ export function CentavoSettings() {
           {detail(result)} {result.orderId && " · " + result.orderId}
         </p>
       )}
+      {result?.status === "pending" && (
+        <small>
+          Aún no hemos recibido el estado final de Yappy. Si la solicitud figura
+          como expirada, no la apruebes ni inicies otro pago. Actualizar estado
+          solo consulta la referencia anterior.
+        </small>
+      )}
       {error && <p role="alert">{error}</p>}
       {result && !closed && (
         <>
@@ -151,8 +158,8 @@ export function CentavoPage() {
             result.status === "pending" ? (
               <>
                 <p>
-                  Confirma solo si la aplicación muestra{" "}
-                  <strong>Proyectos Alheir</strong> y <strong>B/.0.01</strong>.
+                  Comercio e importe esperados ·{" "}
+                  <strong>Proyectos Alheir</strong> · <strong>B/.0.01</strong>
                 </p>
                 <PaymentWidget
                   environment="production"

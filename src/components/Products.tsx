@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { centProductId, centCheckout } from "../config/shop";
 import type { Product } from "../types";
 import { usd } from "../utils";
 import { useShop } from "../state/store";
@@ -43,6 +44,12 @@ export function Actions({ p }: { p: Product }) {
 }
 export function Buy({ p }: { p: Product }) {
   const { add } = useShop();
+  if (p.id === centProductId && p.stock)
+    return (
+      <Link className="btn" to={centCheckout}>
+        Comprar ahora
+      </Link>
+    );
   return p.stock ? (
     <button className="btn" onClick={() => add(p)}>
       <ShoppingCart />

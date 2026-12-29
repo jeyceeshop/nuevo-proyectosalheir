@@ -78,6 +78,7 @@ export type ShopConfig = {
   payments: string[];
 };
 export type Snapshot = ShopConfig & {
+  centCheckout?: boolean;
   yappyEnabled: boolean;
   yappyButton: YappyEnvironment | null;
   products: Product[];

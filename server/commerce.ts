@@ -1,4 +1,9 @@
-import { prepareButton, buttonEnvironment, amounts } from "./yappy-button.js";
+import {
+  centPhone,
+  prepareButton,
+  buttonEnvironment,
+  amounts,
+} from "./yappy-button.js";
 import { prepareYappy } from "./yappy.js";
 import { randomBytes } from "node:crypto";
 
@@ -16,7 +21,14 @@ import { productImage } from "../src/services/catalog.js";
 import { totals } from "../src/services/cart.js";
 import { ticket } from "../src/services/orders.js";
 import { stockOf } from "../src/services/inventory.js";
-import { payments, delivery, stages, settings } from "../src/config/shop.js";
+import {
+  centProductId,
+  centDelivery,
+  payments,
+  delivery,
+  stages,
+  settings,
+} from "../src/config/shop.js";
 import { groups } from "../src/data/catalog.js";
 import geo from "../src/data/panama.json" with { type: "json" };
 import { Invalid, type Rpc, type Config } from "./db.js";
@@ -114,13 +126,56 @@ export async function pricing(rpc: Rpc) {
 export async function place(rpc: Rpc, session: string, input: Input) {
   const quote = input.action === "quote",
     lines = z.array(lineSchema).min(1).max(100).parse(input.lines);
+  const cent = lines.some((x) => x.id === centProductId);
+  if (
+    cent &&
+    (process.env.YAPPY_BUTTON_ENV !== "centavo" ||
+      quote ||
+      lines.length !== 1 ||
+      lines[0].qty !== 1 ||
+      lines[0].variant ||
+      input.coupon ||
+      input.acceptedTerms !== true)
+  )
+    throw new Invalid(
+      "Compra una unidad del producto de prueba sin cupón y acepta los términos.",
+    );
   const customer = customerData(input.customer, quote);
+  if (cent) {
+    if (customer.Pago !== "Yappy" || customer.Entrega !== centDelivery)
+      throw new Invalid(
+        "El producto de prueba se paga con Yappy y no requiere envío.",
+      );
+    centPhone(customer.Teléfono);
+    if (session) {
+      const prior = await rpc<{ documents: Ticket[]; isAdmin: boolean }>(
+        "snapshot",
+        { session },
+      );
+      if (prior.isAdmin)
+        throw new Invalid(
+          "Cierra la sesión de administración antes de comprar.",
+          403,
+        );
+      if (
+        prior.documents.some(
+          (t) =>
+            t.yappyStatus === "pending" &&
+            t.items.some((i) => i.id === centProductId),
+        )
+      )
+        throw new Invalid(
+          "Ya tienes un pago pendiente. Revisa tu pedido antes de iniciar otro.",
+          409,
+        );
+    }
+  }
   const nonce = z.uuid().parse(input.nonce);
   const { config, revision, products: catalog } = await pricing(rpc);
   const home = customer.Entrega === delivery[1];
   if (
     !quote &&
-    (!config.delivery.includes(customer.Entrega) ||
+    ((!cent && !config.delivery.includes(customer.Entrega)) ||
       !config.payments.includes(customer.Pago) ||
       (home && customer.Pago === payments[3]))
   )
@@ -163,6 +218,14 @@ export async function place(rpc: Rpc, session: string, input: Input) {
     home ? Number(config.settings.Envío) : 0,
     Number(config.settings.Impuesto),
   );
+  if (
+    cent &&
+    (v.total !== 0.01 ||
+      v.subtotal !== 0.01 ||
+      products[0].sku !== centProductId ||
+      products[0].name !== "Producto de prueba")
+  )
+    throw new Invalid("El producto de prueba no está disponible.", 409);
   if (v.total !== input.expectedTotal)
     throw new Invalid(
       "El total cambió. Revisa el importe actualizado antes de confirmar.",
@@ -172,7 +235,9 @@ export async function place(rpc: Rpc, session: string, input: Input) {
     id = prefix + "-" + randomBytes(10).toString("hex").toUpperCase();
   let yappy;
   if (!quote && customer.Pago === "Yappy") {
-    if (
+    if (cent) {
+      yappy = await prepareButton(rpc, true);
+    } else if (
       process.env.YAPPY_BUTTON_ENV &&
       process.env.YAPPY_BUTTON_ENV !== "off" &&
       process.env.YAPPY_BUTTON_ENV !== "centavo"
@@ -218,9 +283,21 @@ export async function snapshot(rpc: Rpc, session: string, input: Input) {
     ...base,
     ...config,
     ...split(documents),
+    centCheckout:
+      process.env.YAPPY_BUTTON_ENV === "centavo" &&
+      config.payments.includes("Yappy") &&
+      base.products.some(
+        (p) =>
+          p.id === centProductId &&
+          p.sku === centProductId &&
+          p.name === "Producto de prueba" &&
+          p.price === 0.01,
+      ),
     yappyEnabled: process.env.YAPPY_ENABLED === "true",
     yappyButton: buttonEnvironment(),
   };
+  if (!store.centCheckout && !(store.isAdmin && input.office === true))
+    store.products = store.products.filter((p) => p.id !== centProductId);
   if (process.env.PORTAL_ENABLED !== "true" && store.isAdmin) {
     store.isAdmin = false;
     store.adminExpiresAt = 0;

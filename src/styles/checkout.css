@@ -327,3 +327,10 @@
     font-size: 13px;
   }
 }
+.centLine {
+  gap: 12px;
+}
+.centLine small {
+  display: block;
+  color: var(--dim);
+}

@@ -58,6 +58,7 @@ export const valid = (p: Product) =>
   p.stock >= 0;
 
 export function productImage(src: string) {
+  if (src === "/img/centavo.svg") return true;
   if (/^\/img\/(?:(?:[0-9]|[1-5]\d|6[0-3])\.webp|64\.svg)$/.test(src))
     return true;
   if (!src?.startsWith("https://") || src.length > 1024) return false;

@@ -8,12 +8,13 @@ import {
   Truck,
   ShoppingBag,
 } from "lucide-react";
-import { change } from "../services/cart";
+import { PaymentWidget } from "../components/YappyButton";
+import { totals, change } from "../services/cart";
 import "../styles/checkout.css";
 import { YappyPayment } from "../components/Yappy";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { useState } from "react";
+import { Navigate, Link, useNavigate, useParams } from "react-router-dom";
+import { useRef, useState } from "react";
 import { useShop, refresh } from "../state/store";
 import { api, ApiError, issue } from "../services/api";
 
@@ -22,7 +23,14 @@ import { contact, company, schema, Form } from "../components/Forms";
 import { Page, Empty, Qty } from "../components/common";
 import { Lines, Amounts } from "../components/Cart";
 import { pdf } from "../services/pdf";
-import { stages, payments, delivery } from "../config/shop";
+import {
+  stages,
+  payments,
+  delivery,
+  centProductId,
+  centDelivery,
+  centCheckout,
+} from "../config/shop";
 import { taxLabel, usd } from "../utils";
 import type { Fields, Ticket } from "../types";
 import geo from "../data/panama.json";
@@ -70,7 +78,10 @@ export function Receipt({
             <b>
               {stages[t.stage]} · {t.customer.Pago}
             </b>
-            <p>{t.customer.Entrega} · Fecha por confirmar</p>
+            <p>
+              {t.customer.Entrega}
+              {t.customer.Entrega !== centDelivery && " · Fecha por confirmar"}
+            </p>
           </>
         )
       )}
@@ -209,7 +220,7 @@ export function Business() {
           {q && (
             <div className="stack">
               {s.products
-                .filter((p) => search(p, q))
+                .filter((p) => p.id !== centProductId && search(p, q))
                 .slice(0, 6)
                 .map((p) => (
                   <button
@@ -224,7 +235,9 @@ export function Business() {
                     {p.name} +
                   </button>
                 ))}
-              {!s.products.some((p) => search(p, q)) && "Sin resultados"}
+              {!s.products.some(
+                (p) => p.id !== centProductId && search(p, q),
+              ) && "Sin resultados"}
             </div>
           )}
           <Lines quote />
@@ -320,10 +333,23 @@ function OrderLines() {
     );
   });
 }
-export default function Checkout() {
+export default function Checkout({ cent = false }: { cent?: boolean }) {
   const s = useShop(),
     nav = useNavigate();
   const [nonce] = useState(requestId);
+  const [placed, setPlaced] = useState("");
+  const terms = useRef<HTMLInputElement>(null);
+  const sample = s.products.find((p) => p.id === centProductId);
+  const lines = cent ? [{ id: centProductId, variant: "", qty: 1 }] : s.cart;
+  const [resume] = useState(() => {
+    if (!cent) return;
+    const queryId = new URLSearchParams(location.search).get("pedido");
+    return s.orders.find(
+      (t) =>
+        t.items[0]?.id === centProductId &&
+        (t.id === queryId || t.yappyStatus === "pending"),
+    )?.id;
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [separate, setSeparate] = useState(
@@ -332,9 +358,10 @@ export default function Checkout() {
       s.user.Dirección !== s.user["Dirección de facturación"],
     ),
   );
-  const initialDelivery =
-    new URLSearchParams(location.search).has("envio") &&
-    s.delivery.includes(delivery[1])
+  const initialDelivery = cent
+    ? centDelivery
+    : new URLSearchParams(location.search).has("envio") &&
+        s.delivery.includes(delivery[1])
       ? delivery[1]
       : s.delivery[0];
   const {
@@ -351,10 +378,12 @@ export default function Checkout() {
       Tipo: "Persona natural",
       "Tipo de documento": "Cédula",
       Entrega: initialDelivery,
-      Pago:
-        s.payments.find(
-          (method) => initialDelivery !== delivery[1] || method !== payments[3],
-        ) || "",
+      Pago: cent
+        ? "Yappy"
+        : s.payments.find(
+            (method) =>
+              initialDelivery !== delivery[1] || method !== payments[3],
+          ) || "",
     },
   });
   const home = watch("Entrega") === delivery[1],
@@ -362,8 +391,16 @@ export default function Checkout() {
     district = watch("Distrito"),
     business = watch("Tipo") === "Empresa",
     method = watch("Pago");
-  const v = useTotals(false, home);
-  const methods = s.payments.filter((k) => !home || k !== payments[3]);
+  const v = totals(
+    lines,
+    s.products,
+    cent ? 0 : s.couponPercent,
+    home ? +s.settings.Envío : 0,
+    +s.settings.Impuesto,
+  );
+  const methods = cent
+    ? ["Yappy"]
+    : s.payments.filter((k) => !home || k !== payments[3]);
   const opts: Record<string, string[]> = {
     "Tipo de documento": ["Cédula", "Pasaporte"],
     Tipo: ["Persona natural", "Empresa"],
@@ -372,11 +409,13 @@ export default function Checkout() {
     Corregimiento: cities[region]?.[district] || [],
   };
   const explanations: Fields = {
-    Yappy: s.yappyButton
-      ? "Al confirmar el pedido podrás pagar con el botón de Yappy. Ten tu celular a mano."
-      : s.yappyEnabled
-        ? "Al confirmar verás el alias de Yappy Comercial y la referencia para pagar desde tu app."
-        : "Coordinaremos contigo el pago por Yappy después de confirmar el pedido.",
+    Yappy: cent
+      ? "Es un cobro real de B/.0.01. Usa tu número de celular registrado en Yappy. No se enviará ningún artículo."
+      : s.yappyButton
+        ? "Al confirmar el pedido podrás pagar con el botón de Yappy. Ten tu celular a mano."
+        : s.yappyEnabled
+          ? "Al confirmar verás el alias de Yappy Comercial y la referencia para pagar desde tu app."
+          : "Coordinaremos contigo el pago por Yappy después de confirmar el pedido.",
     [payments[1]]:
       "Coordinaremos el pago con tarjeta al recibir tu pedido. No ingreses los datos de tu tarjeta aquí.",
     [payments[2]]: "Te compartiremos los datos bancarios al recibir tu pedido.",
@@ -393,9 +432,22 @@ export default function Checkout() {
     "Referencias",
     "Instrucciones de entrega",
   ];
-  if (!s.cart.length) return <Empty text="Tu carrito está vacío" />;
+  if (cent && s.isAdmin)
+    return (
+      <Empty text="Abre este enlace como comprador en una ventana privada o cierra la sesión de administración." />
+    );
+  if (resume) return <Navigate replace to={"/confirmacion/" + resume} />;
+  if (
+    cent &&
+    (!s.centCheckout || !sample || sample.stock < 1 || v.total !== 0.01)
+  )
+    return (
+      <Empty text="El producto de prueba no está disponible en este momento." />
+    );
+  if (!lines.length) return <Empty text="Tu carrito está vacío" />;
   async function submit() {
     if (busy || !s.online) return;
+    if (placed) return placed;
     setError("");
     const keys = [
       ...contact,
@@ -412,6 +464,7 @@ export default function Checkout() {
       "Pago",
     ];
     if (!(await trigger(keys, { shouldFocus: true }))) return;
+    if (!terms.current?.reportValidity()) return;
     const customer = Object.fromEntries(
       keys.map((k) => [k, getValues(k)?.trim()]),
     );
@@ -419,7 +472,7 @@ export default function Checkout() {
     if (home && !separate)
       customer.Dirección = customer["Dirección de facturación"];
     if (
-      !s.delivery.includes(customer.Entrega) ||
+      (!cent && !s.delivery.includes(customer.Entrega)) ||
       !methods.includes(customer.Pago)
     ) {
       setError("Revisa las opciones de envío y pago disponibles.");
@@ -429,11 +482,17 @@ export default function Checkout() {
     try {
       const { id } = await api<{ id: string }>("order", {
         customer,
-        lines: s.cart,
-        coupon: s.coupon,
+        lines,
+        coupon: cent ? "" : s.coupon,
+        acceptedTerms: terms.current.checked,
         nonce,
         expectedTotal: v.total,
       });
+      if (cent) {
+        setPlaced(id);
+        nav(centCheckout + "?pedido=" + id, { replace: true });
+        return id;
+      }
       s.patch({ cart: [], coupon: "", couponPercent: 0 });
       await refresh().catch(() =>
         s.notify("Pedido registrado. Anota el número de confirmación."),
@@ -452,11 +511,15 @@ export default function Checkout() {
     const props = {
       ...register(k, {
         validate: (value) =>
-          (opt && !value?.trim()) ||
-          (opts[k]
-            ? opts[k].includes(value) || "Selecciona una opción"
-            : schema(k).safeParse(value || "").error?.issues[0].message ||
-              true),
+          cent &&
+          k === "Teléfono" &&
+          !/^(?:\+507[ -]?)?6\d{3}[ -]?\d{4}$/.test(value)
+            ? "Usa un celular de Yappy de ocho cifras que empiece por 6."
+            : (opt && !value?.trim()) ||
+              (opts[k]
+                ? opts[k].includes(value) || "Selecciona una opción"
+                : schema(k).safeParse(value || "").error?.issues[0].message ||
+                  true),
         onChange: () => {
           if (k === "Provincia") setValue("Distrito", "");
           if (k === "Provincia" || k === "Distrito")
@@ -504,12 +567,12 @@ export default function Checkout() {
       className="purchase"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        if (!cent) void submit();
       }}
     >
       <h1 className="sr-only">Finalizar compra</h1>
       <fieldset disabled={busy} className="purchaseGrid">
-        <section className="billing">
+        <fieldset className="billing" disabled={!!placed}>
           <div className="row between flex-wrap">
             <h2>Detalles de facturación</h2>
             {!s.user && (
@@ -554,7 +617,7 @@ export default function Checkout() {
               "Escribe aquí cualquier indicación para tu pedido.",
             )}
           </div>
-        </section>
+        </fieldset>
         <section className="purchaseSummary">
           <h2>Tu pedido</h2>
           <div className="purchaseCard">
@@ -562,7 +625,18 @@ export default function Checkout() {
               <span>Producto</span>
               <span>Subtotal</span>
             </div>
-            <OrderLines />
+            {cent && sample ? (
+              <div className="centLine row">
+                <img width={64} height={64} alt="" src={sample.images[0]} />
+                <div className="grow">
+                  <strong>{sample.name}</strong>
+                  <small>1 unidad · Sin envío</small>
+                </div>
+                <b>{usd(sample.price)}</b>
+              </div>
+            ) : (
+              <OrderLines />
+            )}
             <div className="row between">
               Subtotal <b>{usd(v.subtotal)}</b>
             </div>
@@ -571,39 +645,45 @@ export default function Checkout() {
                 Cupón {s.coupon} <b>−{usd(v.discount)}</b>
               </div>
             )}
-            <fieldset className="purchaseShipping">
-              <legend>Envío</legend>
-              {s.delivery.map((k) => (
-                <label key={k}>
-                  <input
-                    type="radio"
-                    value={k}
-                    {...register("Entrega", {
-                      onChange: (e) => {
-                        if (
-                          e.target.value === delivery[1] &&
-                          method === payments[3]
-                        )
-                          setValue(
-                            "Pago",
-                            s.payments.find((m) => m !== payments[3]) || "",
-                          );
-                      },
-                    })}
-                  />
-                  {k === delivery[1] ? <Truck /> : <Store />}
-                  {k}
-                  <b>
-                    {k === delivery[1] && Number(s.settings.Envío)
-                      ? usd(+s.settings.Envío)
-                      : "Gratis"}
-                  </b>
-                </label>
-              ))}
-              {!s.delivery.length && (
-                <p role="alert">Sin opciones de entrega disponibles.</p>
-              )}
-            </fieldset>
+            {cent ? (
+              <div className="row between">
+                Envío <b>No aplica</b>
+              </div>
+            ) : (
+              <fieldset className="purchaseShipping">
+                <legend>Envío</legend>
+                {s.delivery.map((k) => (
+                  <label key={k}>
+                    <input
+                      type="radio"
+                      value={k}
+                      {...register("Entrega", {
+                        onChange: (e) => {
+                          if (
+                            e.target.value === delivery[1] &&
+                            method === payments[3]
+                          )
+                            setValue(
+                              "Pago",
+                              s.payments.find((m) => m !== payments[3]) || "",
+                            );
+                        },
+                      })}
+                    />
+                    {k === delivery[1] ? <Truck /> : <Store />}
+                    {k}
+                    <b>
+                      {k === delivery[1] && Number(s.settings.Envío)
+                        ? usd(+s.settings.Envío)
+                        : "Gratis"}
+                    </b>
+                  </label>
+                ))}
+                {!s.delivery.length && (
+                  <p role="alert">Sin opciones de entrega disponibles.</p>
+                )}
+              </fieldset>
+            )}
             {home && (
               <div className="purchaseFields">
                 <label className="purchaseCheck wide">
@@ -663,7 +743,7 @@ export default function Checkout() {
             .
           </p>
           <label className="purchaseCheck">
-            <input type="checkbox" required />
+            <input ref={terms} type="checkbox" required disabled={!!placed} />
             <span>
               He leído y acepto los{" "}
               <Link to="/terminos" target="_blank" rel="noopener">
@@ -677,16 +757,32 @@ export default function Checkout() {
               {error}
             </div>
           )}
-          <button
-            type="submit"
-            className="btn"
-            disabled={
-              busy || !s.online || !methods.length || !s.delivery.length
-            }
-          >
-            <LockKeyhole />
-            {busy ? "Guardando…" : "Confirmar pedido"}
-          </button>
+          {cent ? (
+            <div className="mt-4 stack">
+              {placed && (
+                <a className="link" href={"/confirmacion/" + placed}>
+                  Ver pedido {placed}
+                </a>
+              )}
+              <PaymentWidget
+                enabled={s.online}
+                environment="production"
+                amount={v.total}
+                checkout={submit}
+              />
+            </div>
+          ) : (
+            <button
+              type="submit"
+              className="btn"
+              disabled={
+                busy || !s.online || !methods.length || !s.delivery.length
+              }
+            >
+              <LockKeyhole />
+              {busy ? "Guardando…" : "Confirmar pedido"}
+            </button>
+          )}
         </section>
       </fieldset>
     </form>

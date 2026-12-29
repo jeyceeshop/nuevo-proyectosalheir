@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-label="Un centavo">
+  <defs>
+    <linearGradient id="edge" x2=".7" y2="1"><stop stop-color="#90f8ff"/><stop offset=".5" stop-color="#039bd7"/><stop offset="1" stop-color="#07369a"/></linearGradient>
+    <linearGradient id="face" x1=".1" y1="0" x2="1" y2="1"><stop stop-color="#08beef"/><stop offset=".5" stop-color="#0656c2"/><stop offset="1" stop-color="#051e64"/></linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#0a428c" stop-opacity=".23"/><stop offset="1" stop-color="#0a428c" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse fill="url(#shadow)" cx="160" cy="281" rx="135" ry="18"/>
+  <circle cx="160" cy="161" r="116" fill="#06358e"/>
+  <circle cx="160" cy="153" r="116" fill="url(#edge)"/>
+  <circle cx="160" cy="153" r="105" fill="url(#face)" stroke="#a0eeff" stroke-width="2"/>
+  <circle cx="160" cy="153" r="95" fill="none" stroke="#91e9ff" stroke-width="2" stroke-dasharray="2 7"/>
+  <g text-anchor="middle" font-family="Arial,sans-serif" fill="white" font-weight="bold">
+    <text x="160" y="111" font-size="17" letter-spacing="3">ALHEIR</text>
+    <text x="160" y="179" font-size="64" letter-spacing="-3">0.01</text>
+    <text x="160" y="210" font-size="17" letter-spacing="4">USD</text>
+  </g>
+</svg>

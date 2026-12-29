@@ -8,6 +8,14 @@ En **Productos → Botón de Pago → Yappy Proyectos Alheir**, el sitio registr
 
 Si al publicar se conserva el dominio registrado, conecta primero `alheirtechnology.com` a la tienda nueva, configura PUBLIC_SITE_URL con ese origen HTTPS y comprueba el acceso bajo ese mismo dominio. El IPN resultante será `https://alheirtechnology.com/api/yappy-ipn`. Cambiar únicamente la variable cuando la web aún se abre en vercel.app provocaría errores de origen. Si se conserva el dominio de Vercel, se necesitará un botón autorizado para ese dominio.
 
+## Producto de prueba en el checkout público
+
+Con el catálogo inicializado y el botón configurado para el dominio de la tienda, conserva `YAPPY_BUTTON_ENV=centavo` y habilita Yappy en los métodos de pago. Ejecuta [activar-centavo.sql](activar-centavo.sql) en Supabase. El archivo reúne 003, 004 y 006. Repetirlo conserva las existencias. El modo privado anterior usa 005 y su historial se mantiene aparte.
+
+Abre `/checkout/centavo` sin sesión administrativa. El SKU ALH-YAPPY-01 admite una unidad por pedido, sin entrega ni cupones. Cada pedido reserva una de las diez unidades iniciales. Consulta los pedidos en el panel. Solo una notificación firmada E confirma el cobro real. Si aún hay una solicitud pendiente o la app informa que expiró, revisa el historial de Yappy antes de iniciar otra.
+
+Para dejar de aceptar pedidos nuevos de este producto, pon sus existencias a cero. Conserva el IPN y las credenciales mientras haya pagos pendientes.
+
 ## Cobro privado de B/.0.01 con dinero real
 
 Esta modalidad se activa solo para el propietario original. Usa el botón de producción, sin inscripción en el programa de pruebas ni teléfono de prueba. Es una operación real y pueden aplicar condiciones o cargos del proveedor. La ficha técnica permite 0.01 como mínimo. La aceptación final corresponde a Yappy.

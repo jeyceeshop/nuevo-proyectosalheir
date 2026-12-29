@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import catalog from "../data/catalog";
-import { settings, banners, delivery, payments } from "../config/shop";
+import {
+  centProductId,
+  settings,
+  banners,
+  delivery,
+  payments,
+} from "../config/shop";
 import type { Fields, Line, Ticket, Product } from "../types";
 import { change } from "../services/cart";
 import { api, issue } from "../services/api";
@@ -25,6 +31,7 @@ const initial = {
   isAdmin: false,
   adminExpiresAt: 0,
   online: false,
+  centCheckout: false,
   yappyEnabled: false,
   yappyButton: null as Snapshot["yappyButton"],
   user: null as Fields | null,
@@ -80,6 +87,10 @@ export const useShop = create<Store>()(
         key = "cart",
         open = true,
       ) => {
+        if (p.id === centProductId) {
+          get().notify("El producto de prueba se compra por separado.");
+          return false;
+        }
         const lines = get()[key],
           next = change(
             lines,

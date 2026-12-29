@@ -263,3 +263,181 @@ test("el cobro privado conserva el código de Yappy al pasar a aborted", async (
   );
   expect(attempts).toBe(1);
 });
+
+test("un error inmediato del botón mantiene el pago privado pendiente hasta el estado firmado", async ({
+  page,
+}) => {
+  let starts = 0;
+  let status = "ready";
+  await page.route("https://bt-cdn.yappy.cloud/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: `customElements.define("btn-yappy", class extends HTMLElement {
+      connectedCallback(){this.innerHTML="<button>Pagar con Yappy</button>";this.onclick=()=>this.dispatchEvent(new Event("eventClick"));}
+      eventPayment(){this.dispatchEvent(new CustomEvent("eventError",{detail:"Transacción expirada"}));}
+    });`,
+    }),
+  );
+  await page.route("**/api/shop", (route) => {
+    const { action } = route.request().postDataJSON();
+    if (action === "centStart") {
+      starts++;
+      status = "pending";
+      return route.fulfill({
+        json: { token: "local", documentName: "local", transactionId: "local" },
+      });
+    }
+    expect(action).toBe("centStatus");
+    return route.fulfill({ json: { status, orderId: "T1234567890123" } });
+  });
+  await page.goto("/admin/yappy");
+  await page.getByLabel("Celular de Yappy").fill("60000000");
+  await page.getByRole("button", { name: "Pagar con Yappy" }).click();
+  await expect(page.getByRole("status")).toContainText("informó un error");
+  await expect(page.getByText(/no la apruebes/)).toBeVisible();
+  await expect(page.getByText("La solicitud de pago expiró.")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("Esperando");
+  await expect(page.locator("btn-yappy")).toHaveCount(0);
+  status = "X";
+  await page.getByRole("button", { name: "Consultar estado" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "La solicitud de pago expiró",
+  );
+  expect(starts).toBe(1);
+});
+
+test("el producto de un centavo permite pagar desde el checkout sin entrar al panel", async ({
+  page,
+}) => {
+  const id = "PA-" + randomBytes(10).toString("hex").toUpperCase();
+  const sku = "ALH-YAPPY-01";
+  let orders = 0,
+    starts = 0;
+  await page.route("https://bt-cdn.yappy.cloud/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: `customElements.define("btn-yappy",class extends HTMLElement{
+      connectedCallback(){this.innerHTML='<button type="button">Pagar con Yappy</button>';this.onclick=()=>{this.dispatchEvent(new Event("eventClick"));this.dispatchEvent(new Event("eventClick"))}}
+      eventPayment(){this.dispatchEvent(new Event("eventSuccess"))}
+    })`,
+    }),
+  );
+  await page.route("**/api/shop", async (route) => {
+    const data = route.request().postDataJSON();
+    if (data.action === "order") {
+      expect(data).toMatchObject({
+        acceptedTerms: true,
+        expectedTotal: 0.01,
+        coupon: "",
+        customer: { Entrega: "Sin envío", Pago: "Yappy", Teléfono: "60000000" },
+        lines: [{ id: sku, qty: 1, variant: "" }],
+      });
+      orders++;
+      return route.fulfill({ json: { id } });
+    }
+    if (data.action === "yappyStart") {
+      expect(data).toEqual({ action: "yappyStart", id });
+      starts++;
+      return route.fulfill({
+        json: { token: "local", documentName: "local", transactionId: "local" },
+      });
+    }
+    if (data.action === "yappyStatus") {
+      expect(data.id).toBe(id);
+      return route.fulfill({ json: { status: "pending" } });
+    }
+    const response = await route.fetch();
+    const result = await response.json();
+    const store = result.store;
+    store.centCheckout = true;
+    const name = "Producto de prueba";
+    store.products.push({
+      ...store.products[0],
+      id: sku,
+      sku,
+      name,
+      price: 0.01,
+      stock: 10,
+      old: undefined,
+      images: ["/img/centavo.svg"],
+      variants: [],
+    });
+    if (orders)
+      store.orders = [
+        {
+          id,
+          date: "Hoy",
+          customer: { Nombre: "Alex", Pago: "Yappy", Entrega: "Sin envío" },
+          items: [{ id: sku, name, qty: 1, price: 0.01, variant: "" }],
+          stage: 0,
+          totals: {
+            subtotal: 0.01,
+            total: 0.01,
+            discount: 0,
+            shipping: 0,
+            tax: 0,
+            taxRate: 7,
+          },
+          yappy: {
+            mode: "button",
+            environment: "production",
+            reference: "A12345678901234",
+          },
+          yappyStatus: "pending",
+        },
+      ];
+    await route.fulfill({ response, json: result });
+  });
+  await page.goto("/catalogo?q=ALH-YAPPY-01");
+  await page
+    .getByRole("link", { name: "Comprar ahora", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/checkout\/centavo$/);
+  await expect(page.locator(".centLine")).toContainText("Producto de prueba");
+  await expect(page.locator(".purchaseTotal")).toContainText("$0.01");
+  const pay = page.getByRole("button", { name: "Pagar con Yappy" });
+  await expect(pay).toBeVisible();
+  for (const width of [1440, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    if (width !== 320)
+      await page.screenshot({
+        fullPage: true,
+        path: "test-results/centavo" + width + ".png",
+      });
+  }
+  await pay.click();
+  await expect(page.locator(".yappyPayment [role=status]")).toContainText(
+    "Revisa tus datos",
+  );
+  expect(orders).toBe(0);
+  for (const [name, value] of Object.entries({
+    Nombre: "Alex",
+    Apellido: "Ejemplo",
+    Correo: "alex@example.com",
+    Teléfono: "60000000",
+    Documento: "8-000-0000",
+    "Dirección de facturación": "Calle Demo",
+  }))
+    await page.getByLabel(name, { exact: true }).fill(value);
+  await page.getByRole("checkbox", { name: /He leído/ }).check();
+  await pay.click();
+  await expect(page.locator(".yappyPayment [role=status]")).toContainText(
+    "Consultando",
+  );
+  await expect(page).toHaveURL(new RegExp("centavo[?]pedido=" + id));
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp("confirmacion/" + id));
+  await expect(page.locator(".yappyPayment [role=status]")).toContainText(
+    "Esperando",
+  );
+  await expect(pay).toHaveCount(0);
+  expect(orders).toBe(1);
+  expect(starts).toBe(1);
+});
