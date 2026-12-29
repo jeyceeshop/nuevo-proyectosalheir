@@ -44,7 +44,10 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
       requests.push({ url, body: JSON.parse(String(init.body)) });
       if (merchantFailure)
         return Response.json(
-          { status: { code: "E011", description: key }, body: null },
+          {
+            status: { code: "E011", description: "domain " + key },
+            body: null,
+          },
           { status: 400 },
         );
       return Response.json({
@@ -64,6 +67,7 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     expect(error.message).toContain(
       "Validación del comercio · E011 · HTTP 400",
     );
+    expect(error.message).toContain("Revisar domain");
     expect(error.message).not.toContain(key);
     merchantFailure = false;
     expect(await validate()).toEqual({ domain });
