@@ -26,6 +26,7 @@ const initial = {
   adminExpiresAt: 0,
   online: false,
   yappyEnabled: false,
+  yappyButton: null as Snapshot["yappyButton"],
   user: null as Fields | null,
   orders: [] as Ticket[],
   quotes: [] as Ticket[],

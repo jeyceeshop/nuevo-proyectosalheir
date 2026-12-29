@@ -62,7 +62,7 @@ En **Equipo → Añadir empleado**, indica nombre y cargo. Escribe un PIN de sei
 | Productos | Editar catálogo y existencias, importar y exportar CSV. |
 | Inventario | Consultar stock y movimientos. La edición requiere Productos. |
 | Pedidos | Ver pedidos, cancelar pendientes y avanzar estados de preparación y entrega. |
-| Pagos | Confirmar o revertir el pago manualmente. Requiere Pedidos. |
+| Pagos | Confirmar o revertir los pagos manuales. Requiere Pedidos. Los pagos integrados de Yappy tienen verificación protegida. |
 | Cotizaciones | Ver propuestas y descargar sus resúmenes. |
 | Clientes | Consultar el directorio de cuentas. Los datos asociados a pedidos o cotizaciones dependen de los permisos correspondientes. |
 | Consultas | Gestionar mensajes, soporte, garantías, devoluciones y solicitudes del boletín. |
@@ -71,7 +71,7 @@ En **Equipo → Añadir empleado**, indica nombre y cargo. Escribe un PIN de sei
 | Configuración | Identidad, contacto, entregas, métodos de pago e impuestos. |
 | Equipo | El propietario y el administrador gestionan empleados, permisos, PIN e historial. Solo el propietario asigna o retira el rol de administrador. |
 
-Los permisos reflejan los módulos que existen en la tienda. No hay agenda, mensajería en vivo ni pasarela de cobro. Guardar cambios de empleado, renovar un PIN o desactivar la cuenta invalida sus sesiones. Una cuenta reactivada tiene que autenticarse otra vez. En **Equipo → Historial de actividad**, filtra por empleado y carga páginas anteriores. Cada evento conserva fecha, actor, acción, módulo y registro afectado. Las fechas se presentan en hora de Panamá.
+Los permisos reflejan los módulos que existen en la tienda. La pasarela [Yappy V2](yappy-boton.md) es opcional. La agenda y la mensajería en vivo siguen pendientes. Guardar cambios de empleado, renovar un PIN o desactivar la cuenta invalida sus sesiones. Una cuenta reactivada tiene que autenticarse otra vez. En **Equipo → Historial de actividad**, filtra por empleado y carga páginas anteriores. Cada evento conserva fecha, actor, acción, módulo y registro afectado. Las fechas se presentan en hora de Panamá.
 
 ### Asignar o retirar al administrador adicional
 

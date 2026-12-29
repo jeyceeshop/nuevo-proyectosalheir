@@ -1,3 +1,4 @@
+import { prepareButton, buttonEnvironment, amounts } from "./yappy-button.js";
 import { prepareYappy } from "./yappy.js";
 import { randomBytes } from "node:crypto";
 
@@ -165,10 +166,17 @@ export async function place(rpc: Rpc, session: string, input: Input) {
     );
   const prefix = quote ? "COT" : "PA",
     id = prefix + "-" + randomBytes(10).toString("hex").toUpperCase();
-  const yappy =
-    !quote && customer.Pago === "Yappy" && process.env.YAPPY_ENABLED === "true"
-      ? await prepareYappy(rpc)
-      : undefined;
+  let yappy;
+  if (!quote && customer.Pago === "Yappy") {
+    if (
+      process.env.YAPPY_BUTTON_ENV &&
+      process.env.YAPPY_BUTTON_ENV !== "off"
+    ) {
+      amounts(v);
+      yappy = await prepareButton(rpc);
+    } else if (process.env.YAPPY_ENABLED === "true")
+      yappy = await prepareYappy(rpc);
+  }
   const document = {
     ...(yappy && { yappy }),
     ...ticket(prefix, customer, lines, products, v),
@@ -206,6 +214,7 @@ export async function snapshot(rpc: Rpc, session: string, input: Input) {
     ...config,
     ...split(documents),
     yappyEnabled: process.env.YAPPY_ENABLED === "true",
+    yappyButton: buttonEnvironment(),
   };
   if (process.env.PORTAL_ENABLED !== "true" && store.isAdmin) {
     store.isAdmin = false;

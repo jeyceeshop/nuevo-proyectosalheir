@@ -1,3 +1,8 @@
+import {
+  buttonEnvironment,
+  buttonAction,
+  checkButton,
+} from "./yappy-button.js";
 import { checkDirectory, verifyYappy } from "./yappy.js";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -181,7 +186,14 @@ export function createHandler(rpc: Rpc) {
         case "yappyCheck":
           await authorize(rpc, session, "settings");
           await limit(rpc, "yappy:settings:" + ip, 5);
-          return send(await checkDirectory(rpc));
+          return send(
+            buttonEnvironment()
+              ? await checkButton(rpc)
+              : await checkDirectory(rpc),
+          );
+        case "yappyStart":
+        case "yappyStatus":
+          return send(await buttonAction(rpc, session, input, ip));
         case "yappyVerify":
           return send(await verifyYappy(rpc, session, input, ip));
         case "track": {

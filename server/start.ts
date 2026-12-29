@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import sirv from "sirv";
+import ipn from "../api/yappy-ipn.js";
 import handler from "../api/shop.js";
 
 if (!existsSync("dist/index.html"))
@@ -28,6 +29,7 @@ const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
   }
+  if (path === "/api/yappy-ipn") return void ipn(req, res);
   if (path === "/api/shop") return void handler(req, res);
   if (path?.startsWith("/api/")) {
     res.writeHead(404);

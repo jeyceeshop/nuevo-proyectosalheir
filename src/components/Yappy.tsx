@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Check, Copy, ShieldCheck, Smartphone } from "lucide-react";
 import { api, issue } from "../services/api";
 import { refresh } from "../state/store";
-import type { Ticket } from "../types";
+import { outcomes, YappyButton } from "./YappyButton";
+import type { Ticket, YappyEnvironment } from "../types";
 import { usd } from "../utils";
 
 function CopyValue({ label, value }: { label: string; value: string }) {
@@ -41,8 +42,17 @@ export function YappyPayment({ ticket }: { ticket: Ticket }) {
     return (
       <div className="row yappyPaid">
         <ShieldCheck />
-        Pago verificado por Yappy · {ticket.yappy.reference}
+        Pago verificado por Yappy ·{" "}
+        {ticket.yappyOrderId ?? ticket.yappy.reference}
       </div>
+    );
+  if (ticket.yappy.mode === "button")
+    return (
+      <YappyButton
+        key={ticket.id}
+        ticket={ticket}
+        environment={ticket.yappy.environment}
+      />
     );
   return (
     <section className="yappyPayment stack" aria-label="Pago con Yappy">
@@ -114,10 +124,19 @@ export function YappyReview({
         {ticket.stage ? "Pago verificado" : "Pendiente de verificación"}
       </strong>
       <p>
-        {ticket.yappy.alias} · {ticket.yappy.reference} ·{" "}
+        {ticket.yappy.mode === "button" ? "Botón de pago" : ticket.yappy.alias}{" "}
+        · {ticket.yappyOrderId ?? ticket.yappy.reference} ·{" "}
         {usd(ticket.totals.total)}
       </p>
-      {allowed && !ticket.stage && (
+      {ticket.yappy.mode === "button" && !ticket.stage && (
+        <small>
+          {ticket.yappyStatus
+            ? outcomes[ticket.yappyStatus]
+            : "El comprador aún no inició el pago."}{" "}
+          La confirmación es automática.
+        </small>
+      )}
+      {ticket.yappy.mode !== "button" && allowed && !ticket.stage && (
         <form
           className="stack"
           onSubmit={async (e) => {
@@ -159,7 +178,9 @@ export function YappyReview({
 export function YappySettings({
   enabled,
   offered,
+  environment,
 }: {
+  environment: YappyEnvironment | null;
   enabled: boolean;
   offered: boolean;
 }) {
@@ -172,14 +193,19 @@ export function YappySettings({
         <span className={enabled && offered ? "badge" : "badge warn"}>
           {!offered
             ? "Oculto en la tienda"
-            : enabled
-              ? "Verificación por referencia"
-              : "Coordinación manual"}
+            : environment
+              ? environment === "production"
+                ? "Botón de pago"
+                : "Botón de pago · Pruebas"
+              : enabled
+                ? "Verificación por referencia"
+                : "Coordinación manual"}
         </span>
       </div>
       <p>
-        Comprueba si el servidor puede consultar el alias del comercio en el
-        directorio de Yappy. Esta consulta no genera cobros.
+        {environment
+          ? "Valida el comercio y el dominio con Yappy. Esta consulta no genera cobros."
+          : "Comprueba si el servidor puede consultar el alias del comercio en el directorio de Yappy. Esta consulta no genera cobros."}
       </p>
       <button
         className="link"
@@ -188,11 +214,20 @@ export function YappySettings({
           B(true);
           M("");
           try {
-            const { alias } = await api<{ alias: string }>("yappyCheck");
-            M("Conexión verificada. Alias del comercio: " + alias);
+            const result = await api<{
+              alias?: string;
+              environment?: YappyEnvironment;
+            }>("yappyCheck");
+            M(
+              result.environment
+                ? "Comercio validado. Falta comprobar el pago y la notificación en Yappy."
+                : "Conexión verificada. Alias del comercio: " + result.alias,
+            );
           } catch {
             M(
-              "No se pudo verificar el directorio. Revisa la configuración de Yappy en el servidor y la actualización 003 de Supabase.",
+              environment
+                ? "No se pudo validar el botón. Revisa las credenciales, el dominio y la actualización 004 de Supabase."
+                : "No se pudo verificar el directorio. Revisa la configuración de Yappy en el servidor y la actualización 003 de Supabase.",
             );
           } finally {
             B(false);

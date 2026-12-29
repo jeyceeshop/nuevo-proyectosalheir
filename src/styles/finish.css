@@ -1401,3 +1401,11 @@ body:has(.staff) {
   font-weight: 650;
   font-size: 14px;
 }
+.yappyPayment btn-yappy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  max-width: 100%;
+  scroll-margin-block: 145px;
+}

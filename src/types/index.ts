@@ -33,6 +33,8 @@ export type Totals = {
   taxRate?: number;
   total: number;
 };
+export type YappyEnvironment = "sandbox" | "production";
+export type YappyStatus = "pending" | "R" | "C" | "X" | "E";
 export type Ticket = {
   id: string;
   date: string;
@@ -41,7 +43,16 @@ export type Ticket = {
   totals: Totals;
   stage: number;
   cancelled?: boolean;
-  yappy?: { alias: string; reference: string };
+  yappy?:
+    | { mode?: "directory"; alias: string; reference: string }
+    | {
+        mode: "button";
+        environment: YappyEnvironment;
+        reference: string;
+        alias?: never;
+      };
+  yappyStatus?: YappyStatus;
+  yappyOrderId?: string;
 };
 export type Banner = {
   title: string;
@@ -68,6 +79,7 @@ export type ShopConfig = {
 };
 export type Snapshot = ShopConfig & {
   yappyEnabled: boolean;
+  yappyButton: YappyEnvironment | null;
   products: Product[];
   revision: number;
   user: Fields | null;

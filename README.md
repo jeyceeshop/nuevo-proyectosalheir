@@ -22,7 +22,7 @@ El servidor de desarrollo usa por defecto http://localhost:5173. Debe coincidir 
 
 - **Resumen** muestra ingresos con pago confirmado, pedidos pendientes, referencias con pocas unidades, consultas y artículos más vendidos. Usa el botón de actualización para traer cambios de otros dispositivos.
 - **Productos e inventario** permite crear, editar, duplicar, eliminar y revisar movimientos. Para importar, usa el CSV exportado como plantilla. Se actualiza por SKU, con prefijo `ALH-`, precio decimal con punto, stock entero, categoría y subcategoría compatibles. Elige una imagen de la biblioteca o una URL HTTPS pública de confianza con permiso de uso. El CSV contiene una parte de la ficha y no sustituye una copia de la base.
-- **Pedidos** permite buscar por cliente, correo y número, filtrar por estado y descargar el resumen. Al registrar el pedido se reservan existencias. Verifica el pago por un canal externo antes de confirmarlo. Al cancelar un pedido pendiente se reponen sus unidades una sola vez. No se pueden borrar artículos con reservas pendientes.
+- **Pedidos** permite buscar por cliente, correo y número, filtrar por estado y descargar el resumen. Al registrar el pedido se reservan existencias. Verifica los pagos manuales por un canal externo antes de confirmarlos. Los pedidos del botón Yappy se confirman automáticamente al recibir el aviso firmado. Al cancelar un pedido pendiente se reponen sus unidades una sola vez. No se pueden borrar artículos con reservas pendientes.
 - **Cotizaciones** conserva solicitudes de `/empresas` con sus productos e importes. No descuenta unidades. Los PDF son resúmenes sin validez fiscal.
 - **Clientes y consultas** reúne perfiles, contactos de pedidos, solicitudes de soporte, garantías, devoluciones y altas al boletín. Puedes marcar los casos como resueltos o reabrirlos. El cliente ve el estado en Mi cuenta → Notificaciones.
 - **Marketing y configuración** controla campañas, beneficios, cupones, datos de contacto, logo, color, entrega, impuestos y métodos de pago. El ITBMS inicial es del 7 % sobre el subtotal tras el descuento. El envío se añade al final. La tarifa inicial es USD 5 a domicilio y USD 0 para retiro. Una instalación nueva empieza sin cupones activos.
@@ -35,6 +35,8 @@ El servidor recalcula los importes, valida existencias y guarda el pedido y la s
 El acceso al equipo requiere un PIN personal de seis cifras. El servidor verifica las credenciales con scrypt y HMAC. Las sesiones usan cookies HttpOnly, Secure y SameSite=Strict durante ocho horas como máximo. Las contraseñas de clientes siguen protegidas con scrypt. El número y el correo de compra permiten consultar el estado en `/seguimiento`. El carrito y las preferencias se conservan por navegador.
 
 ## Yappy Comercial
+
+[Botón de Pago Yappy V2](docs/yappy-boton.md). El botón queda desactivado por defecto. Requiere las migraciones 003 y 004, las credenciales del botón y una URL pública para el IPN.
 
 [Configuración del directorio y verificación de abonos](docs/yappy.md). La opción es voluntaria y está desactivada por defecto. Para utilizarla aplica [003_yappy.sql](supabase/003_yappy.sql) después de 002.
 

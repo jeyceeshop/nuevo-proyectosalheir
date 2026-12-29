@@ -497,7 +497,8 @@ function Config({
       {!marketing && (
         <YappySettings
           offered={s.payments.includes("Yappy")}
-          enabled={s.yappyEnabled}
+          enabled={s.yappyEnabled || !!s.yappyButton}
+          environment={s.yappyButton}
         />
       )}
       {marketing && (
@@ -1037,27 +1038,30 @@ function Documents({ office, save, quotes }: { quotes: boolean } & PanelProps) {
                 </select>
               </label>
             )}
-            {!quotes && !t.cancelled && t.stage === 0 && (
-              <button
-                className="link cancelOrder"
-                onClick={() => {
-                  if (
-                    confirm(
-                      t.yappy
-                        ? "Comprueba en Yappy que no haya un pago recibido o en tránsito. Cancelar devuelve el stock y no reembolsa dinero. ¿Cancelar pedido?"
-                        : "¿Cancelar este pedido y devolver sus unidades al inventario? Esta acción es definitiva.",
+            {!quotes &&
+              !t.cancelled &&
+              t.stage === 0 &&
+              t.yappyStatus !== "pending" && (
+                <button
+                  className="link cancelOrder"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        t.yappy
+                          ? "Comprueba en Yappy que no haya un pago recibido o en tránsito. Cancelar devuelve el stock y no reembolsa dinero. ¿Cancelar pedido?"
+                          : "¿Cancelar este pedido y devolver sus unidades al inventario? Esta acción es definitiva.",
+                      )
                     )
-                  )
-                    void save(
-                      "cancel",
-                      { id: t.id },
-                      "Pedido cancelado e inventario actualizado",
-                    );
-                }}
-              >
-                Cancelar y reponer existencias
-              </button>
-            )}
+                      void save(
+                        "cancel",
+                        { id: t.id },
+                        "Pedido cancelado e inventario actualizado",
+                      );
+                  }}
+                >
+                  Cancelar y reponer existencias
+                </button>
+              )}
             <Receipt t={t} />
           </div>
         </details>

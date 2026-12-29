@@ -27,7 +27,15 @@ function requestId() {
   ).join("");
 }
 const cities: Record<string, Record<string, string[]>> = geo;
-export function Receipt({ t, buyer = false }: { t: Ticket; buyer?: boolean }) {
+export function Receipt({
+  t,
+  buyer = false,
+  detail = false,
+}: {
+  t: Ticket;
+  buyer?: boolean;
+  detail?: boolean;
+}) {
   const order = !t.id.startsWith("COT");
   return (
     <section className="box stack">
@@ -61,7 +69,16 @@ export function Receipt({ t, buyer = false }: { t: Ticket; buyer?: boolean }) {
         </div>
       ))}
       <Amounts v={t.totals} />
-      {buyer && <YappyPayment ticket={t} />}
+      {buyer &&
+        (t.yappy?.mode === "button" && !detail && !t.cancelled && !t.stage ? (
+          <Link className="btn" to={"/confirmacion/" + t.id}>
+            {t.yappyStatus === "pending"
+              ? "Consultar pago con Yappy"
+              : "Pagar con Yappy"}
+          </Link>
+        ) : (
+          <YappyPayment ticket={t} />
+        ))}
       <button className="btn" onClick={() => pdf(t)}>
         Descargar resumen PDF
       </button>
@@ -85,7 +102,7 @@ export function Tracking() {
                 Pedido registrado. El pago se coordina por separado.
               </div>
             )}
-            <Receipt t={item} buyer />
+            <Receipt t={item} buyer detail />
           </>
         ) : (
           <>
@@ -348,9 +365,11 @@ export default function Checkout() {
     <Page title="Finalizar compra">
       <div className="notice">
         Al confirmar, guardaremos el pedido y reservaremos las unidades.{" "}
-        {s.yappyEnabled && watch("Pago") === "Yappy"
-          ? "Verás el alias de Yappy Comercial y la referencia para pagar al finalizar."
-          : "El pago se coordina por separado."}
+        {s.yappyButton && watch("Pago") === "Yappy"
+          ? "Podrás pagar con el botón de Yappy en la confirmación del pedido."
+          : s.yappyEnabled && watch("Pago") === "Yappy"
+            ? "Verás el alias de Yappy Comercial y la referencia para pagar al finalizar."
+            : "El pago se coordina por separado."}
       </div>
       <div className="stages">
         {steps.map((k, i) => (
@@ -372,9 +391,11 @@ export default function Checkout() {
           )}
           {step === 3 && (
             <p>
-              {s.yappyEnabled && watch("Pago") === "Yappy"
-                ? "Pagarás en la app de Yappy. Aquí podrás verificar el abono sin compartir tu PIN."
-                : "Selecciona cómo prefieres pagar. No ingreses datos bancarios."}
+              {s.yappyButton && watch("Pago") === "Yappy"
+                ? "Confirma el pago en tu app. El pedido se actualizará automáticamente."
+                : s.yappyEnabled && watch("Pago") === "Yappy"
+                  ? "Pagarás en la app de Yappy. Aquí podrás verificar el abono sin compartir tu PIN."
+                  : "Selecciona cómo prefieres pagar. No ingreses datos bancarios."}
             </p>
           )}
           {error && (

@@ -1,4 +1,6 @@
-# Yappy Comercial en Alheir
+# Yappy Comercial por directorio
+
+Para pagar desde la tienda, consulta [Botón de Pago Yappy V2](yappy-boton.md).
 
 La integración comprueba transferencias por **Directorio**. El comprador envía el dinero desde la aplicación Yappy y escribe la referencia de Alheir en el mensaje. El cliente o un empleado autorizado solicita la verificación. Una coincidencia confirmada por la API cambia el estado del pedido a Pago confirmado. No se programan débitos, devoluciones ni consultas periódicas.
 

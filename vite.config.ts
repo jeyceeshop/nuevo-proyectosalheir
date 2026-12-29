@@ -1,9 +1,11 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
+import ipn from "./api/yappy-ipn.js";
 import handler from "./api/shop.js";
 const attach: Plugin["configureServer"] = ({ middlewares }) => {
   middlewares.use("/api/shop", handler);
+  middlewares.use("/api/yappy-ipn", ipn);
 };
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [

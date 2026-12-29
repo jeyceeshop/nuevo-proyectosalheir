@@ -63,7 +63,11 @@ export const remote: Rpc = async (op, p) => {
     key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key || new URL(url).protocol !== "https:")
     throw new Invalid("Conexión de la tienda pendiente de configuración.", 503);
-  const path = op.startsWith("yappy_") ? "alheir_yappy" : "alheir_rpc";
+  const path = op.startsWith("button_")
+    ? "alheir_yappy_button"
+    : op.startsWith("yappy_")
+      ? "alheir_yappy"
+      : "alheir_rpc";
   const resp = await fetch(new URL("/rest/v1/rpc/" + path, url), {
     method: "POST",
     redirect: "error",
