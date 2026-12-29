@@ -499,9 +499,11 @@ export default function Checkout({ cent = false }: { cent?: boolean }) {
       );
       nav("/confirmacion/" + id, { replace: true });
     } catch (err) {
-      setError(issue(err));
       if (err instanceof ApiError && err.status === 409)
         await refresh().catch(() => {});
+      // El botón muestra el error real. Solo la validación del formulario devuelve undefined.
+      if (cent) throw err;
+      setError(issue(err));
     } finally {
       setBusy(false);
     }

@@ -85,7 +85,18 @@ export const remote: Rpc = async (op, p) => {
     signal: AbortSignal.timeout(12000),
   });
   const json = await resp.json();
-  if (!resp.ok) throw databaseError(json.code);
+  if (!resp.ok) {
+    if (
+      op === "place" &&
+      json?.code === "21000" &&
+      json.message === "UPDATE requires a WHERE clause"
+    )
+      throw new Invalid(
+        "No se pudo reservar el inventario. El pedido no se guardó. Comunícate con la tienda e indica el código INV-21000.",
+        503,
+      );
+    throw databaseError(json?.code);
+  }
   return json;
 };
 // La inicialización explícita nunca reemplaza un catálogo existente.

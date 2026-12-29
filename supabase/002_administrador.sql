@@ -133,7 +133,7 @@ begin
  if op='snapshot' or op='pricing' then
   select * into sh from shop;
   if not found then return null; end if;
-  if op='pricing' then return to_jsonb(sh); end if;
+  if op='pricing' then return to_jsonb(sh) || '{"scopedUpdates":true}'::jsonb; end if;
   return jsonb_build_object('config',sh.config-'coupons','revision',sh.revision,'products',sh.products,
    'couponPercent',coalesce(sh.config->'coupons'->(p->>'coupon'),'0'),
    'user',(select profile from customers where id=sess.customer),
@@ -155,7 +155,7 @@ begin
   doc:=p->'document';
   insert into tickets(id,owner,nonce,document) values(doc->>'id',uid,(p->>'nonce')::uuid,doc);
   if doc->>'id' like 'PA-%' then
-   update shop set products=p->'products',revision=revision+1;
+   update shop set products=p->'products',revision=revision+1 where id=sh.id;
    perform audit(a,'Reserva de unidades','Inventario',doc->>'id');
   end if;
   return jsonb_build_object('id',doc->>'id','guest',next_hash is not null);
@@ -239,7 +239,7 @@ begin
     data:=data||jsonb_build_object('stock',prev,'inventory',case when prev<=3 then 'Últimas unidades' when data->>'warehouse'='Externa' then 'Bodega externa' else 'Disponible' end);
     products_new:=jsonb_set(products_new,array[rec.pos::text],data);
    end loop;
-   update shop set products=products_new,revision=revision+1;
+   update shop set products=products_new,revision=revision+1 where id=sh.id;
    doc:=doc||'{"cancelled":true}'::jsonb;
    perform audit(a,'Cancelación y reposición','Inventario',ref);
   end if;
@@ -253,7 +253,7 @@ begin
   insert into events(employee,actor,action,module,record)
   select a.id,a.name,case when x is null then 'Alta' when y is null then 'Baja' else 'Edición' end,'Productos',coalesce(y->>'id',x->>'id')
    from jsonb_array_elements(sh.products) x full join jsonb_array_elements(p->'products') y on x->>'id'=y->>'id' where x is distinct from y;
-  update shop set products=p->'products',revision=revision+1;
+  update shop set products=p->'products',revision=revision+1 where id=sh.id;
  elsif op='config' then
   cfg:=p->'config';
   if p->>'area'='marketing' and can_access(a,'marketing') then
@@ -261,7 +261,7 @@ begin
   elsif p->>'area'='settings' and can_access(a,'settings') then
    cfg:=sh.config||jsonb_build_object('payments',cfg->'payments','delivery',cfg->'delivery','settings',(cfg->'settings')||jsonb_build_object('Entrega',sh.config#>'{settings,Entrega}','Pago',sh.config#>'{settings,Pago}','Atención',sh.config#>'{settings,Atención}','Garantía',sh.config#>'{settings,Garantía}'));
   else raise insufficient_privilege; end if;
-  update shop set config=cfg,revision=revision+1;
+  update shop set config=cfg,revision=revision+1 where id=sh.id;
   perform audit(a,'Actualización',case when p->>'area'='marketing' then 'Marketing' else 'Configuración' end,'Tienda · '||sh.revision);
  else raise insufficient_privilege; end if;
  return '{}'::jsonb;

@@ -16,6 +16,12 @@ Abre `/checkout/centavo` sin sesión administrativa. El SKU ALH-YAPPY-01 admite 
 
 Para dejar de aceptar pedidos nuevos de este producto, pon sus existencias a cero. Conserva el IPN y las credenciales mientras haya pagos pendientes.
 
+### Supabase bloquea la reserva con el código 21000
+
+Si el registro de Postgres muestra `UPDATE requires a WHERE clause` al guardar el pedido, ejecuta [007_actualizaciones_tienda.sql](../supabase/007_actualizaciones_tienda.sql) en el editor SQL del proyecto que ya tiene el botón instalado. La migración conserva la protección de Supabase y limita los cambios a la fila de la tienda bloqueada para esa operación. Incluye reservas, cancelaciones, catálogo y configuración. Se puede repetir sin recrear tablas ni modificar pedidos.
+
+Comprueba que `actualizaciones_seguras` y `boton_disponible` sean `true`. El propietario también puede usar **Configuración → Yappy Comercial → Revisar configuración del checkout**. La revisión consulta la configuración del servidor, el producto y la función de Supabase. La autorización del comercio y el IPN requieren verificación aparte.
+
 ## Cobro privado de B/.0.01 con dinero real
 
 Esta modalidad se activa solo para el propietario original. Usa el botón de producción, sin inscripción en el programa de pruebas ni teléfono de prueba. Es una operación real y pueden aplicar condiciones o cargos del proveedor. La ficha técnica permite 0.01 como mínimo. La aceptación final corresponde a Yappy.

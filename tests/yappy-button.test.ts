@@ -4,12 +4,14 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { testDatabase } from "./postgres";
+import { remote } from "../server/db";
 import { authenticate, mac } from "../server/auth";
 import { place, pricing, snapshot } from "../server/commerce";
 import { totals } from "../src/services/cart";
 import {
   amounts,
   buttonAction,
+  centAction,
   checkButton,
   createIpnHandler,
   prepareButton,
@@ -242,6 +244,11 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
   const db = await testDatabase();
   try {
     const sku = "ALH-YAPPY-01";
+    // Simula una instalación anterior a la corrección de safeupdate.
+    const previous = readFileSync("supabase/002_administrador.sql", "utf8")
+      .replaceAll("revision=revision+1 where id=sh.id;", "revision=revision+1;")
+      .replace(` || '{"scopedUpdates":true}'::jsonb`, "");
+    await db.pg.exec(previous);
     const sql = ["003_yappy", "004_yappy_boton", "006_producto_prueba"]
       .map((name) => readFileSync("supabase/" + name + ".sql", "utf8"))
       .join("\n");
@@ -256,6 +263,35 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
     expect((await snapshot(db.rpc, "", {})).store.centCheckout).toBe(false);
     await db.pg.exec(sql);
     await db.pg.exec(sql);
+    const pin = await db.activate();
+    const sessionOwner = mac(
+      "session",
+      (await authenticate(db.rpc, { action: "adminLogin", pin }, "owner", ""))!,
+    );
+    const check = () => centAction(db.rpc, sessionOwner, "centDiagnostics");
+    await expect(
+      centAction(db.rpc, "", "centDiagnostics"),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await check()).toMatchObject({ updates: false });
+    const before = await pricing(db.rpc);
+    const patch = readFileSync(
+      "supabase/007_actualizaciones_tienda.sql",
+      "utf8",
+    );
+    for (let n = 0; n < 2; n++) {
+      const result = await db.pg.exec(patch);
+      expect(result.at(-1)?.rows).toEqual([
+        { actualizaciones_seguras: true, boton_disponible: true },
+      ]);
+    }
+    expect(await check()).toEqual({
+      domain: "https://alheir.example.org",
+      updates: true,
+      button: true,
+      method: true,
+      product: true,
+    });
+    expect(await pricing(db.rpc)).toEqual({ ...before, scopedUpdates: true });
     const { store } = await snapshot(db.rpc, "", {});
     expect(store.centCheckout).toBe(true);
     expect(store.products.filter((p) => p.id === sku)).toHaveLength(1);
@@ -365,3 +401,30 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
     await db.pg.close();
   }
 }, 30000);
+
+test("El error 21000 de safeupdate identifica una reserva fallida sin mostrar el SQL", async () => {
+  try {
+    vi.stubEnv("SUPABASE_URL", "https://db.example.org").stubEnv(
+      "SUPABASE_SERVICE_ROLE_KEY",
+      randomUUID(),
+    );
+    vi.stubGlobal("fetch", async () =>
+      Response.json(
+        {
+          code: "21000",
+          message: "UPDATE requires a WHERE clause",
+          details: "Datos internos",
+        },
+        { status: 400 },
+      ),
+    );
+    const result = await remote("place", {}).catch((e) => e);
+    if (!(result instanceof Error))
+      throw Error("Se esperaba un error de reserva");
+    expect(result.message).toContain("INV-21000");
+    expect(result.message).not.toContain("Datos internos");
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

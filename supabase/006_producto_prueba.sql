@@ -32,6 +32,6 @@ begin
       'warranty','Sin entrega física','related','[]'::jsonb,
       'tags','["prueba","yappy","centavo"]'::jsonb,'date',current_date,
       'featured',false
-    ));
+    )) where id=true;
 end $$;
 commit;

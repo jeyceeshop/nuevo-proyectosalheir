@@ -184,6 +184,7 @@ export function createHandler(rpc: Rpc) {
           if (token) setSession(token);
           return send({ id });
         }
+        case "centDiagnostics":
         case "centValidate":
         case "centOwner":
         case "centStatus":

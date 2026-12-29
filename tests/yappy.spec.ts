@@ -313,6 +313,7 @@ test("el producto de un centavo permite pagar desde el checkout sin entrar al pa
 }) => {
   const id = "PA-" + randomBytes(10).toString("hex").toUpperCase();
   const sku = "ALH-YAPPY-01";
+  let failReservation = true;
   let orders = 0,
     starts = 0;
   await page.route("https://bt-cdn.yappy.cloud/**", (route) =>
@@ -335,6 +336,11 @@ test("el producto de un centavo permite pagar desde el checkout sin entrar al pa
         customer: { Entrega: "Sin envío", Pago: "Yappy", Teléfono: "60000000" },
         lines: [{ id: sku, qty: 1, variant: "" }],
       });
+      if (failReservation)
+        return route.fulfill({
+          status: 503,
+          json: { error: "No se pudo reservar el inventario. INV-21000." },
+        });
       orders++;
       return route.fulfill({ json: { id } });
     }
@@ -427,6 +433,13 @@ test("el producto de un centavo permite pagar desde el checkout sin entrar al pa
   }))
     await page.getByLabel(name, { exact: true }).fill(value);
   await page.getByRole("checkbox", { name: /He leído/ }).check();
+  await pay.click();
+  await expect(page.locator(".yappyPayment [role=status]")).toContainText(
+    "INV-21000",
+  );
+  await expect(page.getByText(/Revisa tus datos/)).toHaveCount(0);
+  expect(starts).toBe(0);
+  failReservation = false;
   await pay.click();
   await expect(page.locator(".yappyPayment [role=status]")).toContainText(
     "Consultando",

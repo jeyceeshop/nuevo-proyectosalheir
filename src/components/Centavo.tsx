@@ -16,7 +16,16 @@ function detail(data: Result) {
   return outcomes[data.status];
 }
 
+type Diagnostics = {
+  domain: string;
+  updates: boolean;
+  product: boolean;
+  method: boolean;
+  button: boolean;
+};
+
 export function CentavoSettings() {
+  const [report, setReport] = useState<Diagnostics>();
   const [result, set] = useState<Result>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
@@ -38,7 +47,60 @@ export function CentavoSettings() {
   const closed = result && ["pending", "creating", "E"].includes(result.status);
   return (
     <section className="deskBox stack">
-      <h3>Yappy Comercial · Cobro privado</h3>
+      <h3>Yappy Comercial · Checkout de B/.0.01</h3>
+      <p>
+        Revisa la configuración de la tienda sin crear pedidos ni enviar
+        solicitudes de pago.
+      </p>
+      <button
+        type="button"
+        className="link"
+        disabled={busy}
+        onClick={async () => {
+          lock(true);
+          fail("");
+          setReport(undefined);
+          try {
+            setReport(await api<Diagnostics>("centDiagnostics"));
+          } catch (err) {
+            fail(issue(err));
+          } finally {
+            lock(false);
+          }
+        }}
+      >
+        Revisar configuración del checkout
+      </button>
+      {report && (
+        <div className="stack" role="status">
+          <strong>{report.domain}</strong>
+          <span>
+            {report.updates
+              ? "Inventario · Actualizaciones protegidas"
+              : "Inventario · Aplica 007_actualizaciones_tienda.sql en Supabase"}
+          </span>
+          <span>
+            {report.product
+              ? "Producto de prueba · Disponible"
+              : "Producto de prueba · Revisa el SKU, el precio y las existencias"}
+          </span>
+          <span>
+            {report.method
+              ? "Método de pago · Yappy habilitado"
+              : "Método de pago · Activa Yappy"}
+          </span>
+          <span>
+            {report.button
+              ? "Supabase · Función del botón disponible"
+              : "Supabase · Revisa la función del botón"}
+          </span>
+          <small>
+            Esta revisión no verifica cobros ni la recepción de notificaciones
+            de Yappy.
+          </small>
+        </div>
+      )}
+      <h3>Cobro privado del propietario</h3>
       <p>
         El importe es de <strong>B/.0.01</strong>. Es un pago real y solo se
         puede completar una vez. No modifica los productos ni el inventario.

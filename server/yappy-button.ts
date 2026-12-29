@@ -2,7 +2,12 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { centProductId, centDelivery } from "../src/config/shop.js";
-import type { Ticket, Totals, YappyEnvironment } from "../src/types/index.js";
+import type {
+  Product,
+  Ticket,
+  Totals,
+  YappyEnvironment,
+} from "../src/types/index.js";
 import { Invalid, type Rpc } from "./db.js";
 import { authorize, limit } from "./auth.js";
 
@@ -274,6 +279,7 @@ export async function centAction(
   )
     throw new Invalid("Acceso privado no disponible.", 403);
   if (
+    action === "centDiagnostics" ||
     action === "centOwner" ||
     action === "centOpen" ||
     action === "centValidate"
@@ -283,6 +289,30 @@ export async function centAction(
       throw new Invalid("Solo el propietario puede abrir este cobro.", 403);
     if (action === "centOwner") return rpc("cent_owner", { session });
     const cfg = config(true);
+    if (action === "centDiagnostics") {
+      // Solo lecturas. No crear una orden ni contactar al proveedor.
+      const [shop, button] = await Promise.all([
+        rpc<{
+          products: Product[];
+          config: { payments: string[] };
+          scopedUpdates?: boolean;
+        }>("pricing", {}),
+        rpc("button_ready", {}),
+      ]);
+      const item = shop?.products.find((p) => p.id === centProductId);
+      return {
+        domain: cfg.domain,
+        updates: shop?.scopedUpdates === true,
+        product:
+          !!item &&
+          item.sku === centProductId &&
+          item.name === "Producto de prueba" &&
+          item.price === 0.01 &&
+          item.stock > 0,
+        method: shop?.config.payments.includes("Yappy") === true,
+        button: button === true,
+      };
+    }
     if (action === "centValidate") {
       await limit(rpc, "cent:validate:" + staff.id, 8);
       await validate(cfg);
