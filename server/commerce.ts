@@ -170,7 +170,8 @@ export async function place(rpc: Rpc, session: string, input: Input) {
   if (!quote && customer.Pago === "Yappy") {
     if (
       process.env.YAPPY_BUTTON_ENV &&
-      process.env.YAPPY_BUTTON_ENV !== "off"
+      process.env.YAPPY_BUTTON_ENV !== "off" &&
+      process.env.YAPPY_BUTTON_ENV !== "centavo"
     ) {
       amounts(v);
       yappy = await prepareButton(rpc);
@@ -233,6 +234,7 @@ export async function snapshot(rpc: Rpc, session: string, input: Input) {
   const { orders, quotes } = split(data.documents);
   const office: Office = {
     staff,
+    centavo: staff.owner && process.env.YAPPY_BUTTON_ENV === "centavo",
     database: data.database,
     orders: can(staff, "orders") ? orders : [],
     quotes: can(staff, "quotes") ? quotes : [],

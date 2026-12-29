@@ -141,6 +141,11 @@ function App() {
   );
 }
 async function start() {
+  if (/^\/admin\/yappy\/?$/.test(location.pathname) && adminEnabled) {
+    const { CentavoPage } = await import("./components/Centavo");
+    createRoot(document.getElementById("root")!).render(<CentavoPage />);
+    return;
+  }
   try {
     await refresh();
   } catch {

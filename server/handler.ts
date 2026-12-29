@@ -1,5 +1,6 @@
 import {
   buttonEnvironment,
+  centAction,
   buttonAction,
   checkButton,
 } from "./yappy-button.js";
@@ -85,13 +86,13 @@ export function createHandler(rpc: Rpc) {
         /(?:^|;\s*)__Host-alheir=([a-f0-9]{64})(?:;|$)/,
       )?.[1];
       const session = cookie ? mac("session", cookie) : "";
-      const setSession = (token: string) =>
+      const setSession = (token: string, maxAge = 28800) =>
         res.setHeader(
           "Set-Cookie",
           "__Host-alheir=" +
             token +
             "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" +
-            (token ? 28800 : 0),
+            (token ? maxAge : 0),
         );
       const ip = process.env.VERCEL
         ? String(
@@ -182,6 +183,24 @@ export function createHandler(rpc: Rpc) {
           const { id, token } = await place(rpc, session, input);
           if (token) setSession(token);
           return send({ id });
+        }
+        case "centOwner":
+        case "centStatus":
+        case "centStart":
+          return send(await centAction(rpc, session, input.action));
+        case "centOpen": {
+          const token = randomBytes(32).toString("hex");
+          if (
+            (await centAction(
+              rpc,
+              session,
+              input.action,
+              mac("session", token),
+            )) !== true
+          )
+            throw new Invalid("No se pudo abrir el pago.", 409);
+          setSession(token, 900);
+          return send({ ok: true });
         }
         case "yappyCheck":
           await authorize(rpc, session, "settings");

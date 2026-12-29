@@ -1,3 +1,4 @@
+import { CentavoSettings } from "../components/Centavo";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Papa from "papaparse";
@@ -494,13 +495,16 @@ function Config({
           <span className="badge">{office.database} · Conectada</span>
         </div>
       )}
-      {!marketing && (
-        <YappySettings
-          offered={s.payments.includes("Yappy")}
-          enabled={s.yappyEnabled || !!s.yappyButton}
-          environment={s.yappyButton}
-        />
-      )}
+      {!marketing &&
+        (office.centavo && office.staff.owner ? (
+          <CentavoSettings />
+        ) : (
+          <YappySettings
+            offered={s.payments.includes("Yappy")}
+            enabled={s.yappyEnabled || !!s.yappyButton}
+            environment={s.yappyButton}
+          />
+        ))}
       {marketing && (
         <>
           <h3>Cupones</h3>

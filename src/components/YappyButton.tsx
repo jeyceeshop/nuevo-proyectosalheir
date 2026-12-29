@@ -44,11 +44,38 @@ export function YappyButton({
   ticket: Ticket;
   environment: YappyEnvironment;
 }) {
-  const id = ticket.id;
   const enabled = useShop((s) => s.yappyButton === environment);
+  return (
+    <PaymentWidget
+      environment={environment}
+      id={ticket.id}
+      enabled={enabled}
+      amount={ticket.totals.total}
+      initialStatus={ticket.yappyStatus}
+    />
+  );
+}
+
+type WidgetProps = {
+  environment: YappyEnvironment;
+  enabled: boolean;
+  amount: number;
+  initialStatus?: YappyStatus;
+  id?: string;
+};
+export function PaymentWidget({
+  environment,
+  enabled,
+  id,
+  amount,
+  initialStatus,
+}: WidgetProps) {
+  // El pago privado no recibe un pedido ni un importe del navegador.
+  const privatePayment = id === undefined;
+  const [final, setFinal] = useState("");
   const container = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
-  const [waiting, setWaiting] = useState(ticket.yappyStatus === "pending");
+  const [waiting, setWaiting] = useState(initialStatus === "pending");
   const [checking, setChecking] = useState(false);
   const [cycle, restart] = useState(0);
   const [pollCycle, pollAgain] = useState(0);
@@ -58,7 +85,7 @@ export function YappyButton({
 
   useEffect(() => {
     const host = container.current;
-    if (!host || !enabled || ticket.yappyStatus === "pending") return;
+    if (!host || !enabled || final || initialStatus === "pending") return;
     let active = true,
       locked = false;
     const button = document.createElement("btn-yappy") as Widget;
@@ -84,7 +111,10 @@ export function YappyButton({
       button.isButtonLoading = true;
       setMessage("Preparando el pago…");
       try {
-        const data = await api<Payment>("yappyStart", { id });
+        const data = await api<Payment>(
+          privatePayment ? "centStart" : "yappyStart",
+          { id },
+        );
         if (!active) return;
         setMessage("");
         setWaiting(true);
@@ -122,7 +152,7 @@ export function YappyButton({
       button.removeEventListener("eventSuccess", finish);
       button.remove();
     };
-  }, [enabled, environment, id, cycle, ticket.yappyStatus]);
+  }, [enabled, environment, id, cycle, initialStatus, final, privatePayment]);
 
   useEffect(() => {
     if (!waiting || !enabled) return;
@@ -133,14 +163,24 @@ export function YappyButton({
       setChecking(true);
       try {
         const { status } = await api<{
-          status: YappyStatus | "ready" | "cancelled";
-        }>("yappyStatus", { id });
+          status: YappyStatus | "ready" | "cancelled" | "aborted" | "creating";
+        }>(privatePayment ? "centStatus" : "yappyStatus", { id });
         if (!active) return;
-        if (status !== "pending") {
-          await refresh();
+        if (status !== "pending" && status !== "creating") {
+          if (privatePayment && status !== "ready") {
+            setFinal(
+              status === "aborted" || status === "cancelled"
+                ? "No se pudo completar el pago."
+                : outcomes[status],
+            );
+            setWaiting(false);
+            return;
+          }
+          if (!privatePayment) await refresh();
           if (!active) return;
           if (status !== "E" && status !== "cancelled") {
-            if (status !== "ready") setMessage(outcomes[status]);
+            if (status !== "ready" && status !== "aborted")
+              setMessage(outcomes[status]);
             setWaiting(false);
             setSlow(false);
             restart((n) => n + 1);
@@ -164,8 +204,14 @@ export function YappyButton({
       active = false;
       clearTimeout(timer);
     };
-  }, [id, waiting, enabled, pollCycle]);
+  }, [id, waiting, enabled, pollCycle, privatePayment]);
 
+  if (final)
+    return (
+      <strong role="status">
+        {final} · {usd(amount)}
+      </strong>
+    );
   return (
     <section className="yappyPayment stack" aria-label="Pago con Yappy">
       <div className="row between flex-wrap">
@@ -173,7 +219,7 @@ export function YappyButton({
           <Smartphone />
           Yappy Comercial
         </h3>
-        <strong>{usd(ticket.totals.total)}</strong>
+        <strong>{usd(amount)}</strong>
       </div>
       {environment === "sandbox" && (
         <strong>Modo de pruebas · Sin cobros reales</strong>
@@ -193,14 +239,14 @@ export function YappyButton({
           <div ref={container} />
           <small role="status">
             {slow
-              ? "Aún no tenemos confirmación. Si ya pagaste, conserva el comprobante y contacta a la tienda."
+              ? "Aún no tenemos confirmación. Conserva el comprobante si ya pagaste y no repitas el pago."
               : message ||
                 (waiting
                   ? outcomes.pending
                   : offline
                     ? "Yappy no está disponible en este momento."
-                    : ticket.yappyStatus
-                      ? outcomes[ticket.yappyStatus]
+                    : initialStatus
+                      ? outcomes[initialStatus]
                       : "El pedido se actualizará al recibir la confirmación de Yappy.")}
           </small>
           {(retry || slow) && (

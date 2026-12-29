@@ -1,0 +1,138 @@
+import { test, expect, vi } from "vitest";
+import { randomBytes, randomUUID, createHmac } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { testDatabase } from "./postgres";
+import { authenticate, mac } from "../server/auth";
+import {
+  centAction,
+  createIpnHandler,
+  buttonEnvironment,
+} from "../server/yappy-button";
+
+test("El propietario puede liquidar un único centavo sin afectar pedidos o inventario", async () => {
+  const { rpc, pg, activate } = await testDatabase();
+  const key = randomUUID(),
+    domain = "https://alheir.example.org";
+  const server = createServer(createIpnHandler(rpc));
+  const localFetch = globalThis.fetch;
+  try {
+    vi.stubEnv("YAPPY_BUTTON_ENV", "centavo")
+      .stubEnv("YAPPY_MERCHANT_ID", randomUUID())
+      .stubEnv(
+        "YAPPY_BUTTON_SECRET",
+        Buffer.from(key + ".test").toString("base64"),
+      )
+      .stubEnv("PUBLIC_SITE_URL", domain)
+      .stubEnv("VERCEL_ENV", "production");
+    expect(buttonEnvironment()).toBeNull();
+    const pin = await activate();
+    const login = async () =>
+      mac(
+        "session",
+        (await authenticate(rpc, { action: "adminLogin", pin }, "owner", ""))!,
+      );
+    const session = await login();
+    const scoped = randomBytes(32).toString("hex");
+    const current = () => centAction(rpc, scoped, "centStatus");
+    const start = () => centAction(rpc, scoped, "centStart");
+    const before = await rpc("pricing", {});
+    const requests: { url: string; body: Record<string, string> }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      requests.push({ url, body: JSON.parse(String(init.body)) });
+      return Response.json({
+        body: url.endsWith("/merchant")
+          ? { token: randomUUID() }
+          : {
+              transactionId: randomUUID(),
+              documentName: "local",
+              token: randomUUID(),
+            },
+      });
+    });
+    await expect(centAction(rpc, session, "centStart")).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(await centAction(rpc, session, "centOpen", scoped)).toBe(true);
+    await expect(rpc("who", { session })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(rpc("who", { session: scoped })).rejects.toMatchObject({
+      status: 403,
+    });
+    const { orderId } = (await current()) as { orderId: string };
+    expect(orderId).toMatch(/^[0-9A-Z]{14}$/);
+    expect(requests).toHaveLength(0);
+    const results = await Promise.allSettled([start(), start()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[1].url).toBe(
+      "https://apipagosbg.bgeneral.cloud/payments/payment-wc",
+    );
+    expect(requests[1].body).toMatchObject({
+      orderId,
+      domain,
+      total: "0.01",
+      subtotal: "0.01",
+      discount: "0.00",
+      taxes: "0.00",
+      ipnUrl: domain + "/api/yappy-ipn",
+    });
+    expect(requests[1].body).not.toHaveProperty("aliasYappy");
+    const owner = await login();
+    const reopen = () =>
+      centAction(rpc, owner, "centOpen", randomBytes(32).toString("hex"));
+    await expect(reopen()).rejects.toMatchObject({ status: 409 });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw Error("Sin servidor local");
+    const ipn = "http://127.0.0.1:" + address.port + "/api/yappy-ipn?";
+    const notify = (status: string, secret = key) =>
+      localFetch(
+        ipn +
+          new URLSearchParams({
+            orderId,
+            status,
+            domain,
+            hash: createHmac("sha256", secret)
+              .update(orderId + status + domain)
+              .digest("hex"),
+          }),
+      );
+    expect((await notify("E", randomUUID())).status).toBe(403);
+    expect(await current()).toEqual({ orderId, status: "pending" });
+    expect((await notify("E")).status).toBe(200);
+    expect((await notify("E")).status).toBe(200);
+    expect((await notify("C")).status).toBe(409);
+    expect(await centAction(rpc, owner, "centOwner")).toEqual({
+      orderId,
+      status: "E",
+    });
+    await expect(reopen()).rejects.toMatchObject({ status: 409 });
+    expect(await rpc("pricing", {})).toEqual(before);
+    expect(
+      (await pg.query("select count(*)::int n from alheir.tickets")).rows,
+    ).toEqual([{ n: 0 }]);
+    expect(
+      (
+        await pg.query(
+          "select count(*)::int n from alheir.yappy_centavo where amount=0.01 and status='E'",
+        )
+      ).rows,
+    ).toEqual([{ n: 1 }]);
+    await pg.exec("set role anon");
+    await expect(
+      pg.query("select public.alheir_centavo('cent_owner','{}')"),
+    ).rejects.toThrow();
+    await expect(
+      pg.query("select * from alheir.yappy_centavo"),
+    ).rejects.toThrow();
+  } finally {
+    server.close();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await pg.close();
+  }
+}, 30000);

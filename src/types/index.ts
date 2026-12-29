@@ -91,6 +91,7 @@ export type Snapshot = ShopConfig & {
   couponPercent: number;
 };
 export type Office = {
+  centavo?: boolean;
   database: "Supabase";
   staff: Staff;
   team?: Staff[];

@@ -25,7 +25,7 @@ const server = createServer((req, res) => {
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("X-Frame-Options", "DENY");
   const path = req.url?.split("?")[0];
-  if (path === "/admin" || path === "/admin/") {
+  if (path === "/admin" || path?.startsWith("/admin/")) {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
   }

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import type { Totals, YappyEnvironment } from "../src/types/index.js";
 import { Invalid, type Rpc } from "./db.js";
-import { limit } from "./auth.js";
+import { authorize, limit } from "./auth.js";
 
 const unavailable = () =>
   new Invalid(
@@ -18,8 +18,11 @@ export function buttonEnvironment(): YappyEnvironment | null {
   const env = process.env.YAPPY_BUTTON_ENV;
   return env === "sandbox" || env === "production" ? env : null;
 }
-function config() {
-  const environment = buttonEnvironment();
+function config(privatePayment = false) {
+  const environment =
+    privatePayment && process.env.YAPPY_BUTTON_ENV === "centavo"
+      ? "production"
+      : buttonEnvironment();
   const {
     YAPPY_MERCHANT_ID: merchantId,
     YAPPY_BUTTON_SECRET: secret,
@@ -133,6 +136,88 @@ export function amounts(t: Totals) {
     total: money(total),
   };
 }
+async function createPayment(
+  cfg: Config,
+  orderId: string,
+  prices: ReturnType<typeof amounts>,
+) {
+  const merchant = await validate(cfg);
+  const response = await post(
+    cfg,
+    "payment-wc",
+    {
+      merchantId: cfg.merchantId,
+      domain: cfg.domain,
+      orderId,
+      paymentDate: merchant.epochTime ?? Math.floor(Date.now() / 1000),
+      ipnUrl: cfg.domain + "/api/yappy-ipn",
+      ...(cfg.phone && { aliasYappy: cfg.phone }),
+      ...prices,
+    },
+    merchant.token,
+  );
+  const payment = z
+    .object({ transactionId: token.max(128), documentName: token, token })
+    .safeParse(response);
+  if (!payment.success || payment.data.token === merchant.token)
+    throw unavailable();
+  return payment.data;
+}
+
+// La sesión de pago solo permite esta operación. No se acepta un importe del navegador.
+export async function centAction(
+  rpc: Rpc,
+  session: string,
+  action: string,
+  next?: string,
+) {
+  if (
+    !session ||
+    process.env.PORTAL_ENABLED !== "true" ||
+    process.env.YAPPY_BUTTON_ENV !== "centavo"
+  )
+    throw new Invalid("Acceso privado no disponible.", 403);
+  if (action === "centOwner" || action === "centOpen") {
+    const staff = await authorize(rpc, session, "settings");
+    if (!staff.owner)
+      throw new Invalid("Solo el propietario puede abrir este cobro.", 403);
+    if (action === "centOwner") return rpc("cent_owner", { session });
+    config(true);
+    await limit(rpc, "cent:open:" + staff.id, 5);
+    return rpc("cent_open", {
+      session,
+      next,
+      orderId: identifier().slice(0, 14),
+    });
+  }
+  if (action === "centStatus") {
+    await limit(rpc, "cent:status:" + session, 240);
+    return rpc("cent_status", { session });
+  }
+  if (action !== "centStart") throw new Invalid("Acceso restringido.", 403);
+  const cfg = config(true);
+  const { orderId } = await rpc<{ orderId: string }>("cent_begin", { session });
+  try {
+    const payment = await createPayment(cfg, orderId, {
+      total: "0.01",
+      subtotal: "0.01",
+      taxes: "0.00",
+      discount: "0.00",
+    });
+    if (
+      (await rpc("cent_attach", {
+        session,
+        orderId,
+        transactionId: payment.transactionId,
+      })) !== true
+    )
+      throw unavailable();
+    return payment;
+  } catch (error) {
+    await rpc("cent_abort", { session, orderId }).catch(() => {});
+    throw error;
+  }
+}
 export async function buttonAction(
   rpc: Rpc,
   session: string,
@@ -156,34 +241,15 @@ export async function buttonAction(
   const totals = await rpc<Totals>("button_begin", { ...args, orderId });
   try {
     const prices = amounts(totals);
-    const merchant = await validate(cfg);
-    const response = await post(
-      cfg,
-      "payment-wc",
-      {
-        merchantId: cfg.merchantId,
-        domain: cfg.domain,
-        orderId,
-        paymentDate: merchant.epochTime ?? Math.floor(Date.now() / 1000),
-        ipnUrl: cfg.domain + "/api/yappy-ipn",
-        ...(cfg.phone && { aliasYappy: cfg.phone }),
-        ...prices,
-      },
-      merchant.token,
-    );
-    const payment = z
-      .object({ transactionId: token.max(128), documentName: token, token })
-      .safeParse(response);
-    if (!payment.success || payment.data.token === merchant.token)
-      throw unavailable();
+    const payment = await createPayment(cfg, orderId, prices);
     if (
       (await rpc("button_attach", {
         ...attempt,
-        transactionId: payment.data.transactionId,
+        transactionId: payment.transactionId,
       })) !== true
     )
       throw unavailable();
-    return payment.data;
+    return payment;
   } catch (error) {
     // Solo se libera una reserva si nunca se autorizó la entrega del token al cliente.
     await rpc("button_abort", attempt).catch(() => {});
@@ -205,7 +271,7 @@ export function createIpnHandler(rpc: Rpc) {
       return send(405);
     }
     try {
-      const cfg = config();
+      const cfg = config(true);
       const query = new URL(req.url || "/", cfg.domain).searchParams;
       const [orderId, status, domain, hash] = [
         "orderId",
@@ -216,7 +282,7 @@ export function createIpnHandler(rpc: Rpc) {
         query.getAll(name).length === 1 ? query.get(name)! : "",
       );
       if (
-        !/^[A-Z0-9]{15}$/.test(orderId) ||
+        !/^[A-Z0-9]{14,15}$/.test(orderId) ||
         !/^[ERCX]$/.test(status) ||
         !domain ||
         !/^[a-f0-9]{64}$/i.test(hash)
@@ -230,7 +296,10 @@ export function createIpnHandler(rpc: Rpc) {
         !timingSafeEqual(signature, Buffer.from(hash, "hex"))
       )
         return send(403);
-      const success = await rpc("button_ipn", {
+      // Las órdenes privadas usan 14 caracteres. Las de la tienda siempre usan 15.
+      const privatePayment = orderId.length === 14;
+      if (privatePayment && cfg.environment !== "production") return send(403);
+      const success = await rpc(privatePayment ? "cent_ipn" : "button_ipn", {
         orderId,
         status,
         environment: cfg.environment,

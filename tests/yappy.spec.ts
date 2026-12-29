@@ -164,3 +164,55 @@ test("el botón móvil espera el IPN incluso tras eventSuccess y una recarga", a
   });
   expect(starts).toBe(1);
 });
+
+test("la página privada solo carga el componente con sesión de pago y espera el IPN", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let active = false,
+    status = "ready",
+    starts = 0,
+    scripts = 0;
+  await page.route("https://bt-cdn.yappy.cloud/**", (route) => {
+    scripts++;
+    return route.fulfill({
+      contentType: "application/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: `customElements.define("btn-yappy",class extends HTMLElement{
+        connectedCallback(){this.innerHTML="<button>Pagar con Yappy</button>";this.onclick=()=>this.dispatchEvent(new Event("eventClick"));}
+        eventPayment(){this.dispatchEvent(new Event("eventSuccess"));}
+      })`,
+    });
+  });
+  await page.route("**/api/shop", (route) => {
+    const data = route.request().postDataJSON();
+    if (!active)
+      return route.fulfill({ status: 403, json: { error: "Sin sesión" } });
+    if (data.action === "centStart") {
+      expect(data).toEqual({ action: "centStart" });
+      starts++;
+      status = "pending";
+      return route.fulfill({
+        json: { token: "local", documentName: "local", transactionId: "local" },
+      });
+    }
+    expect(data.action).toBe("centStatus");
+    return route.fulfill({ json: { status, orderId: "T1234567890123" } });
+  });
+  await page.goto("/admin/yappy");
+  await expect(page.getByRole("alert")).toContainText("sesión de pago");
+  expect(scripts).toBe(0);
+  active = true;
+  await page.reload();
+  await expect(page.getByText("B/.0.01", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Pagar con Yappy" }).click();
+  await expect(page.getByRole("status")).toContainText("Consultando");
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("Esperando");
+  status = "E";
+  await expect(page.getByRole("status")).toContainText("Pago verificado", {
+    timeout: 12000,
+  });
+  expect(starts).toBe(1);
+  expect(scripts).toBe(1);
+});

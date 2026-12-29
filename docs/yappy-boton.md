@@ -8,6 +8,27 @@ En **Productos → Botón de Pago → Yappy Proyectos Alheir**, el sitio registr
 
 Si al publicar se conserva el dominio registrado, conecta primero `alheirtechnology.com` a la tienda nueva, configura PUBLIC_SITE_URL con ese origen HTTPS y comprueba el acceso bajo ese mismo dominio. El IPN resultante será `https://alheirtechnology.com/api/yappy-ipn`. Cambiar únicamente la variable cuando la web aún se abre en vercel.app provocaría errores de origen. Si se conserva el dominio de Vercel, se necesitará un botón autorizado para ese dominio.
 
+## Cobro privado de B/.0.01 con dinero real
+
+Esta modalidad se activa solo para el propietario original. Usa el botón de producción, sin inscripción en el programa de pruebas ni teléfono de prueba. Es una operación real y pueden aplicar condiciones o cargos del proveedor. La ficha técnica permite 0.01 como mínimo. La aceptación final corresponde a Yappy.
+
+1. Si la tienda se va a abrir en `https://proyectosalheir.vercel.app`, usa **Productos → Botón de Pago → Agregar botón de pago** para registrar ese origen si Yappy lo admite. Conserva el botón de alheirtechnology.com y su clave. Si Yappy no admite vercel.app, solicita autorización para otro dominio que ya apunte a la tienda nueva.
+2. Con el portal 001 y 002 instalado, ejecuta [005_yappy_centavo.sql](../supabase/005_yappy_centavo.sql) en Supabase. Esta modalidad funciona sin 003 ni 004. Quedan reservadas para habilitar las ventas integradas del catálogo.
+3. En Vercel → proyectosalheir → Settings → Environment Variables → Production configura los siguientes valores en el servidor.
+
+| Variable | Tipo | Valor |
+| --- | --- | --- |
+| PUBLIC_SITE_URL | Config | https://proyectosalheir.vercel.app si ese es el dominio del nuevo botón |
+| YAPPY_BUTTON_ENV | Config | centavo |
+| YAPPY_MERCHANT_ID | Secret | ID del nuevo botón de producción |
+| YAPPY_BUTTON_SECRET | Secret | Clave secreta del nuevo botón en Base64 |
+| YAPPY_ENABLED | Config | false o ausente para mantener desactivado el directorio |
+
+4. Mantén PORTAL_ENABLED=true. Publica el código en el proyecto tras autorizarlo. El IPN requiere acceso público a `/api/yappy-ipn` en ese dominio. No envíes la clave por chat.
+5. Entra a **/admin → Configuración → Yappy Comercial · Cobro privado** como propietario. Pulsa **Continuar al pago de B/.0.01**. El servidor cierra esa sesión de administración y emite una sesión de pago limitada a 15 minutos. La página de pago carga el botón oficial, que se inicia al pulsarlo. Revisa comercio e importe antes de aprobar en la app.
+6. Espera la notificación firmada. Si recargas o caduca la sesión, vuelve al panel con tu PIN y consulta el estado. Si sigue pendiente, verifica el movimiento en Yappy y contacta al proveedor si falta la notificación. No pagues otra vez. Solo un rechazo, cancelación, expiración o fallo antes de emitir el token permite un intento nuevo. Una vez cobrado, el índice único de la base impide otro pago privado. Queda registrado en el historial y en la tabla privada sin crear pedidos ni modificar existencias.
+7. Después de la confirmación puedes desactivar este modo con `YAPPY_BUTTON_ENV=off` y volver a desplegar. El valor `production` activa la integración para los compradores y requiere las migraciones 003 y 004. El cobro privado comprueba el circuito de Yappy, no el flujo completo de compra.
+
 ## Preparar una prueba
 
 1. En la [guía de Yappy](https://www.yappy.com.pa/comercial/desarrolladores/boton-de-pago-yappy-nueva-integracion/) revisa **Generación de credenciales** y **Pre-Requisitos para usuario de prueba**. Solicita a Yappy el acceso de pruebas del **Botón de Pago V2** y registra el celular. El ID y la clave secreta deben pertenecer al botón y al ambiente elegido. Las claves de Integraciones para consultar movimientos tienen otro uso.

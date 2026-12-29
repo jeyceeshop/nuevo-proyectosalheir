@@ -36,7 +36,7 @@ El acceso al equipo requiere un PIN personal de seis cifras. El servidor verific
 
 ## Yappy Comercial
 
-[Botón de Pago Yappy V2](docs/yappy-boton.md). El botón queda desactivado por defecto. Requiere las migraciones 003 y 004, las credenciales del botón y una URL pública para el IPN.
+[Botón de Pago Yappy V2](docs/yappy-boton.md). El botón queda desactivado por defecto. Para ventas requiere las migraciones 003 y 004, las credenciales del botón y una URL pública para el IPN. El [cobro privado de un centavo](docs/yappy-boton.md#cobro-privado-de-b001-con-dinero-real) solo requiere la migración 005 sobre el portal 001 y 002.
 
 [Configuración del directorio y verificación de abonos](docs/yappy.md). La opción es voluntaria y está desactivada por defecto. Para utilizarla aplica [003_yappy.sql](supabase/003_yappy.sql) después de 002.
 
