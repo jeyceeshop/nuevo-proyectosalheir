@@ -1,6 +1,8 @@
 # Botón de Pago Yappy V2 en Alheir
 
-El botón aparece en la confirmación de los pedidos nuevos que el comprador paga con Yappy. Desde **Mi cuenta → Pedidos** se puede volver al pedido para pagar o consultar el resultado. Se usa el componente oficial azul con bordes redondeados. La tienda mantiene el flujo original de los pedidos anteriores.
+Al elegir Yappy con el botón V2 habilitado, el comprador pulsa **Pagar con Yappy** dentro del checkout. El campo **Celular de Yappy** toma el teléfono de facturación como sugerencia y permite usar otro número registrado. La tienda reserva el pedido una sola vez y abre el componente oficial en esa pantalla. El seguimiento aparece cuando el servidor verifica el pago.
+
+Si Yappy responde **E005**, corrige el celular en ese mismo pedido. El teléfono de facturación queda intacto. El número alternativo solo se usa para el intento y los límites de solicitudes. Al recargar, la tienda recupera el pedido mediante la sesión del comprador y el parámetro `pedido`. Con una solicitud pendiente solo se puede consultar su estado. Los enlaces anteriores de confirmación y **Mi cuenta → Pedidos** permiten retomar un pedido impago en el checkout.
 
 ## Dominio de Proyectos Alheir
 
@@ -72,7 +74,7 @@ Esta modalidad se activa solo para el propietario original. Usa el botón de pro
 
 ## Operación
 
-- El servidor reserva un intento por pedido y valida el comercio mediante POST a `/payments/validate/merchant`. Envía el token de autorización en la segunda llamada a `/payments/payment-wc`. El campo paymentDate usa epochTime cuando viene en la respuesta. El campo aliasYappy se envía en pruebas y en los cobros privados y públicos de un centavo. El subtotal incluye el envío. El descuento y el ITBMS del pedido se envían por separado. Todos los importes se expresan con dos decimales.
+- El servidor reserva un intento por pedido y valida el comercio mediante POST a `/payments/validate/merchant`. Envía el token de autorización en la segunda llamada a `/payments/payment-wc`. El campo paymentDate usa epochTime cuando viene en la respuesta. El campo aliasYappy usa el celular de pago validado en producción y YAPPY_TEST_PHONE en el entorno de pruebas. El subtotal incluye el envío. El descuento y el ITBMS del pedido se envían por separado. Todos los importes se expresan con dos decimales.
 - Cada intento tiene un orderId alfanumérico de 15 caracteres vinculado al pedido PA de Alheir. El cliente recibe únicamente transactionId, documentName y el token temporal del componente. El servidor no guarda los tokens de Yappy. El disparo de eventSuccess o eventError solo informa a la interfaz.
 - El endpoint GET valida orderId, status, domain y hash. Comprueba HMAC-SHA256 como indica Yappy y exige coincidencia del dominio y del intento. Evita registrar los parámetros de la URL en sistemas de analítica o logs. Solo **E** registra el pago y permite avanzar el pedido. **R**, **C** y **X** permiten otro intento sin volver a reservar inventario. Dos notificaciones idénticas producen un solo registro. El número de confirmación opcional no se usa para autorizar pagos.
 - Si se recarga la página se cierra el modal de Yappy. El pedido conserva el estado y consulta a Alheir cada cinco segundos durante seis minutos. Si falta el IPN, el panel bloquea la cancelación y el comprador puede volver a consultar. No solicites un segundo pago. Comprueba la operación en Yappy y pide al proveedor que reenvíe la notificación firmada. El tiempo transcurrido por sí solo no prueba que el cobro haya fallado.

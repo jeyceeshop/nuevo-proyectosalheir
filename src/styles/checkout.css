@@ -334,3 +334,28 @@
   display: block;
   color: var(--dim);
 }
+.purchase .yappyPayment {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 12px;
+}
+.payerNumber input {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #bbcce2;
+  border-radius: 7px;
+  background: white;
+  font-size: 16px;
+  font-weight: 450;
+  color: var(--navy);
+}
+.payerNumber input:disabled {
+  background: #eaf0f7;
+}
+.purchase .yappyPayment btn-yappy {
+  width: 100%;
+}

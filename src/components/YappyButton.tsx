@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { api, issue } from "../services/api";
-import { refresh, useShop } from "../state/store";
-import type { Ticket, YappyEnvironment, YappyStatus } from "../types";
-import { centProductId } from "../config/shop";
+import type { YappyEnvironment, YappyStatus } from "../types";
 import { usd } from "../utils";
 
 const cdn = {
@@ -38,41 +36,14 @@ async function loadWidget(environment: YappyEnvironment) {
   }
   return customElements.whenDefined("btn-yappy");
 }
-export function YappyButton({
-  ticket,
-  environment,
-}: {
-  ticket: Ticket;
-  environment: YappyEnvironment;
-}) {
-  const enabled = useShop(
-    (s) =>
-      s.yappyButton === environment ||
-      !!(
-        s.centCheckout &&
-        !s.isAdmin &&
-        environment === "production" &&
-        ticket.items[0]?.id === centProductId
-      ),
-  );
-  return (
-    <PaymentWidget
-      environment={environment}
-      id={ticket.id}
-      enabled={enabled}
-      amount={ticket.totals.total}
-      initialStatus={ticket.yappyStatus}
-    />
-  );
-}
-
 type WidgetProps = {
   environment: YappyEnvironment;
   enabled: boolean;
   amount: number;
   initialStatus?: YappyStatus;
   id?: string;
-  checkout?: () => Promise<string | undefined>;
+  billingPhone?: string;
+  checkout?: (payerPhone?: string) => Promise<string | undefined>;
 };
 export function PaymentWidget({
   environment,
@@ -80,12 +51,15 @@ export function PaymentWidget({
   id,
   amount,
   initialStatus,
+  billingPhone,
   checkout,
 }: WidgetProps) {
   // El pago privado no recibe un pedido ni un importe del navegador.
-  const privatePayment = id === undefined && !checkout;
+  const privatePayment = !checkout;
   const prepare = useRef(checkout);
-  const placed = useRef<string | undefined>(undefined);
+  const placed = useRef(id);
+  const [editedPhone, setEditedPhone] = useState<string>();
+  const [starting, setStarting] = useState(false);
   useEffect(() => {
     prepare.current = checkout;
   }, [checkout]);
@@ -104,13 +78,15 @@ export function PaymentWidget({
 
   useEffect(() => {
     const host = container.current;
-    if (!host || !enabled || final || initialStatus === "pending") return;
+    if (!host || !enabled || final || (initialStatus === "pending" && !cycle))
+      return;
     let active = true,
-      locked = false;
-    if (phone.current) phone.current.disabled = false;
+      locked = false,
+      paymentOpened = false;
+
     const button = document.createElement("btn-yappy") as Widget;
-    button.setAttribute("theme", "blue");
-    button.setAttribute("rounded", "true");
+    button.setAttribute("theme", privatePayment ? "blue" : "darkBlue");
+    if (privatePayment) button.setAttribute("rounded", "true");
     const timeout = setTimeout(() => {
       if (!customElements.get("btn-yappy")) {
         setRetry(true);
@@ -120,7 +96,7 @@ export function PaymentWidget({
     const online = (event: Event) =>
       setOffline((event as CustomEvent).detail === false);
     const finish = (event: Event) => {
-      if (!locked || (prepare.current && !placed.current)) return;
+      if (!paymentOpened) return;
       button.isButtonLoading = false;
       // El componente puede cerrarse antes de que llegue la notificación firmada.
       setMessage(
@@ -133,8 +109,11 @@ export function PaymentWidget({
     };
     const start = async () => {
       if (locked) return;
-      const aliasYappy = phone.current?.value;
-      if (privatePayment && !/^6[0-9]{7}$/.test(aliasYappy || "")) {
+      const aliasYappy = phone.current?.value
+        .trim()
+        .replace(/^\+507/, "")
+        .replace(/[ -]/g, "");
+      if (phone.current && !/^6[0-9]{7}$/.test(aliasYappy || "")) {
         button.isButtonLoading = false;
         setMessage(
           "Escribe los ocho dígitos de tu celular de Yappy, sin +507.",
@@ -143,13 +122,13 @@ export function PaymentWidget({
         return;
       }
       locked = true;
-      if (phone.current) phone.current.disabled = true;
+      setStarting(true);
       startFailure.current = "";
       button.isButtonLoading = true;
       setMessage("Preparando el pago…");
       try {
         if (prepare.current && !placed.current) {
-          placed.current = await prepare.current();
+          placed.current = await prepare.current(aliasYappy);
           if (!active) return;
           if (!placed.current) {
             button.isButtonLoading = false;
@@ -162,11 +141,14 @@ export function PaymentWidget({
         }
         const data = await api<Payment>(
           privatePayment ? "centStart" : "yappyStart",
-          privatePayment ? { aliasYappy } : { id: placed.current ?? id },
+          privatePayment
+            ? { aliasYappy }
+            : { id: placed.current, payerPhone: aliasYappy },
         );
         if (!active) return;
         setMessage("");
         setWaiting(true);
+        paymentOpened = true;
         button.eventPayment(data);
       } catch (err) {
         if (!active) return;
@@ -176,9 +158,14 @@ export function PaymentWidget({
           setMessage(issue(err));
           return;
         }
-        startFailure.current = issue(err);
+        startFailure.current =
+          !privatePayment && issue(err).includes("E005")
+            ? "Yappy no reconoce ese celular (E005). Corrige el número de Yappy para pagar este mismo pedido."
+            : issue(err);
         setMessage(startFailure.current);
         setWaiting(true);
+      } finally {
+        if (active) setStarting(false);
       }
     };
     button.addEventListener("eventClick", start);
@@ -207,7 +194,7 @@ export function PaymentWidget({
       button.removeEventListener("eventSuccess", finish);
       button.remove();
     };
-  }, [enabled, environment, id, cycle, initialStatus, final, privatePayment]);
+  }, [enabled, environment, cycle, initialStatus, final, privatePayment]);
 
   useEffect(() => {
     if (!waiting || !enabled) return;
@@ -220,7 +207,7 @@ export function PaymentWidget({
         const { status } = await api<{
           status: YappyStatus | "ready" | "cancelled" | "aborted" | "creating";
         }>(privatePayment ? "centStatus" : "yappyStatus", {
-          id: placed.current ?? id,
+          id: placed.current,
         });
         if (!active) return;
         if (status !== "pending" && status !== "creating") {
@@ -234,15 +221,22 @@ export function PaymentWidget({
             setWaiting(false);
             return;
           }
-          if (placed.current && (status === "E" || status === "cancelled")) {
+          if (placed.current && status === "cancelled") {
+            setFinal("Este pedido se canceló. No se puede volver a pagar.");
+            setWaiting(false);
+            return;
+          }
+          if (placed.current && status === "E") {
             window.location.replace("/confirmacion/" + placed.current);
             return;
           }
-          if (!privatePayment && !placed.current) await refresh();
-          if (!active) return;
           if (status !== "E" && status !== "cancelled") {
-            if (status !== "ready" && status !== "aborted")
-              setMessage(outcomes[status]);
+            setMessage(
+              startFailure.current ||
+                (status === "ready" || status === "aborted"
+                  ? "Puedes iniciar el pago."
+                  : outcomes[status]),
+            );
             setWaiting(false);
             setSlow(false);
             restart((n) => n + 1);
@@ -266,7 +260,7 @@ export function PaymentWidget({
       active = false;
       clearTimeout(timer);
     };
-  }, [id, waiting, enabled, pollCycle, privatePayment]);
+  }, [waiting, enabled, pollCycle, privatePayment]);
 
   if (final)
     return (
@@ -276,13 +270,15 @@ export function PaymentWidget({
     );
   return (
     <section className="yappyPayment stack" aria-label="Pago con Yappy">
-      <div className="row between flex-wrap">
-        <h3 className="row">
-          <Smartphone />
-          Yappy Comercial
-        </h3>
-        <strong>{usd(amount)}</strong>
-      </div>
+      {privatePayment && (
+        <div className="row between flex-wrap">
+          <h3 className="row">
+            <Smartphone />
+            Yappy Comercial
+          </h3>
+          <strong>{usd(amount)}</strong>
+        </div>
+      )}
       {environment === "sandbox" && (
         <strong>Modo de pruebas · Sin cobros reales</strong>
       )}
@@ -293,13 +289,39 @@ export function PaymentWidget({
         </p>
       ) : (
         <>
-          <p>
-            {waiting
-              ? "Si Yappy muestra la solicitud como expirada, no la apruebes. Mantén esta página abierta y no repitas el pago."
-              : checkout
-                ? "Al pulsar el botón registrarás el pedido y recibirás una solicitud en tu celular. Solo aprueba B/.0.01 a Proyectos Alheir si la solicitud sigue vigente."
-                : "Pulsa el botón y confirma el importe en Yappy o Banco General. No compartas tu PIN."}
-          </p>
+          {waiting ? (
+            <p>
+              Si Yappy muestra la solicitud como expirada, no la apruebes.
+              Mantén esta página abierta y no repitas el pago.
+            </p>
+          ) : (
+            privatePayment && (
+              <p>
+                Pulsa el botón y confirma el importe en Yappy o Banco General.
+                No compartas tu PIN.
+              </p>
+            )
+          )}
+          {!privatePayment && !waiting && environment === "production" && (
+            <label className="payerNumber">
+              Celular de Yappy
+              <input
+                ref={phone}
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder="6XXX-XXXX"
+                maxLength={16}
+                aria-required="true"
+                disabled={starting}
+                value={editedPhone ?? billingPhone ?? ""}
+                onChange={(e) => {
+                  setEditedPhone(e.target.value);
+                  setMessage("");
+                }}
+              />
+            </label>
+          )}
           {privatePayment && !waiting && (
             <label>
               Celular de Yappy
@@ -308,6 +330,7 @@ export function PaymentWidget({
                 type="tel"
                 inputMode="numeric"
                 autoComplete="off"
+                disabled={starting}
                 maxLength={8}
                 placeholder="6XXXXXXX"
                 pattern="6[0-9]{7}"
@@ -328,7 +351,7 @@ export function PaymentWidget({
                   ? outcomes.pending
                   : offline
                     ? "Yappy no está disponible en este momento."
-                    : initialStatus
+                    : initialStatus && !cycle
                       ? outcomes[initialStatus]
                       : "El pedido se actualizará al recibir la confirmación de Yappy.")}
           </small>

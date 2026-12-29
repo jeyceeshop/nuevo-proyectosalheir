@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Copy, ShieldCheck, Smartphone } from "lucide-react";
 import { api, issue } from "../services/api";
 import { refresh } from "../state/store";
-import { outcomes, YappyButton } from "./YappyButton";
+import { outcomes } from "./YappyButton";
 import type { Ticket, YappyEnvironment } from "../types";
 import { usd } from "../utils";
 
@@ -46,14 +46,7 @@ export function YappyPayment({ ticket }: { ticket: Ticket }) {
         {ticket.yappyOrderId ?? ticket.yappy.reference}
       </div>
     );
-  if (ticket.yappy.mode === "button")
-    return (
-      <YappyButton
-        key={ticket.id}
-        ticket={ticket}
-        environment={ticket.yappy.environment}
-      />
-    );
+  if (ticket.yappy.mode === "button") return null;
   return (
     <section className="yappyPayment stack" aria-label="Pago con Yappy">
       <div className="row between flex-wrap">

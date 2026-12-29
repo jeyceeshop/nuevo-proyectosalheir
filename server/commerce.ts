@@ -1,5 +1,5 @@
 import {
-  centPhone,
+  yappyPhone,
   prepareButton,
   buttonEnvironment,
   amounts,
@@ -141,12 +141,18 @@ export async function place(rpc: Rpc, session: string, input: Input) {
       "Compra una unidad del producto de prueba sin cupón y acepta los términos.",
     );
   const customer = customerData(input.customer, quote);
+  if (
+    !quote &&
+    customer.Pago === "Yappy" &&
+    (cent || buttonEnvironment() === "production")
+  )
+    yappyPhone(input.payerPhone ?? customer.Teléfono);
   if (cent) {
     if (customer.Pago !== "Yappy" || customer.Entrega !== centDelivery)
       throw new Invalid(
         "El producto de prueba se paga con Yappy y no requiere envío.",
       );
-    centPhone(customer.Teléfono);
+
     if (session) {
       const prior = await rpc<{ documents: Ticket[]; isAdmin: boolean }>(
         "snapshot",

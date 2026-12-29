@@ -82,7 +82,7 @@ export async function prepareButton(rpc: Rpc, cent = false) {
 }
 type Step = "validate/merchant" | "payment-wc";
 const hints: Record<string, string> = {
-  E005: "El número no está registrado en Yappy.",
+  E005: "Yappy no reconoce ese celular. Revisa el número registrado en tu app.",
   E007: "Yappy ya registró esta referencia. Comprueba el movimiento antes de iniciar otra orden.",
   E009: "Yappy rechazó la longitud del identificador de la orden.",
   E010: "Yappy rechazó el desglose del importe.",
@@ -390,8 +390,14 @@ export async function centAction(
     throw failure;
   }
 }
-export function centPhone(raw: string) {
-  const phone = raw.replace(/^\+507/, "").replace(/[ -]/g, "");
+export function yappyPhone(raw: unknown) {
+  const phone =
+    typeof raw === "string" && raw.length <= 16
+      ? raw
+          .trim()
+          .replace(/^\+507/, "")
+          .replace(/[ -]/g, "")
+      : "";
   if (!/^6[0-9]{7}$/.test(phone))
     throw new Invalid(
       "Indica un celular de Yappy de ocho cifras que empiece por 6.",
@@ -418,8 +424,8 @@ export async function buttonAction(
     return rpc("button_status", args);
   }
   await limit(rpc, "button:start:" + ip, 30);
-  if (cent) {
-    // La sesión determina los pedidos visibles y el teléfono se toma del pedido guardado.
+  if (cfg.environment === "production") {
+    // El celular de pago puede ser distinto del de facturación.
     // La RPC button_begin vuelve a verificar la sesión y bloquea intentos simultáneos.
     const snapshot = await rpc<{
       documents: Ticket[];
@@ -429,21 +435,32 @@ export async function buttonAction(
     const order = snapshot?.documents.find((t) => t.id === id);
     if (
       !order ||
-      snapshot.isAdmin ||
       !snapshot.config.payments.includes("Yappy") ||
-      order.items.length !== 1 ||
-      order.items[0].id !== centProductId ||
-      order.items[0].qty !== 1 ||
-      order.items[0].price !== 0.01 ||
-      order.customer.Entrega !== centDelivery ||
-      order.totals.total !== 0.01
+      order.yappy?.mode !== "button" ||
+      order.yappy.environment !== cfg.environment
+    )
+      throw new Invalid(
+        "El pago con Yappy no está disponible para este pedido.",
+        403,
+      );
+    if (
+      cent &&
+      (snapshot.isAdmin ||
+        order.items.length !== 1 ||
+        order.items[0].id !== centProductId ||
+        order.items[0].qty !== 1 ||
+        order.items[0].price !== 0.01 ||
+        order.customer.Entrega !== centDelivery ||
+        order.totals.total !== 0.01)
     )
       throw new Invalid(
         "El botón solo admite el producto de prueba de B/.0.01.",
         403,
       );
-    cfg.phone = centPhone(order.customer.Teléfono);
-    await limit(rpc, "cent:phone:" + cfg.phone, 3);
+    cfg.phone = yappyPhone(input.payerPhone ?? order.customer.Teléfono);
+    await limit(rpc, (cent ? "cent" : "button") + ":phone:" + cfg.phone, 3);
+  }
+  if (cent) {
     await limit(rpc, "cent:ip:" + ip, 6);
     await limit(rpc, "cent:global", 30);
   }

@@ -240,7 +240,7 @@ test("Botón V2 vincula sesión, importe y un único IPN firmado con el pedido",
   }
 }, 30000);
 
-test("El checkout público de un centavo solo cobra el importe y el teléfono del pedido", async () => {
+test("El checkout de un centavo conserva el importe y admite corregir el celular tras E005", async () => {
   const db = await testDatabase();
   try {
     const sku = "ALH-YAPPY-01";
@@ -349,6 +349,8 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
           },
         });
       starts.push(JSON.parse(String(init.body)));
+      if (starts.length === 1)
+        return Response.json({ status: { code: "E005" } }, { status: 400 });
       return Response.json({
         body: {
           token: randomUUID(),
@@ -357,30 +359,39 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
         },
       });
     });
-    const start = (hash = session) =>
+    const start = (hash = session, payerPhone?: string) =>
       buttonAction(
         db.rpc,
         hash,
-        { id, action: "yappyStart", total: 999, aliasYappy: "60000000" },
+        {
+          id,
+          action: "yappyStart",
+          total: 999,
+          aliasYappy: "60000000",
+          payerPhone,
+        },
         "ip",
       );
     await expect(start("")).rejects.toThrow();
-    await start();
+    await expect(start(session, "600")).rejects.toThrow();
+    await expect(start()).rejects.toThrow(/E005/);
+    expect(starts[0].aliasYappy).toBe("61234567");
+    await start(session, "+507 6212-3456");
     await expect(start()).rejects.toThrow();
     await expect(
       place(db.rpc, session, { ...input, nonce: randomUUID() }),
     ).rejects.toThrow();
-    expect(starts).toHaveLength(1);
-    expect(starts[0]).toMatchObject({
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toMatchObject({
       total: "0.01",
       subtotal: "0.01",
       taxes: "0.00",
       discount: "0.00",
-      aliasYappy: "61234567",
+      aliasYappy: "62123456",
       orderId: expect.stringMatching(/^[A-Z0-9]{15}$/),
     });
     const args = {
-      orderId: starts[0].orderId,
+      orderId: starts[1].orderId,
       status: "E",
       environment: "production",
     };
@@ -388,6 +399,7 @@ test("El checkout público de un centavo solo cobra el importe y el teléfono de
     await db.rpc("button_ipn", args);
     const state = (await snapshot(db.rpc, session, {})).store;
     expect(state.orders[0]).toMatchObject({ id, stage: 1, yappyStatus: "E" });
+    expect(state.orders[0].customer.Teléfono).toBe(customer.Teléfono);
     expect(state.products.find((p) => p.id === sku)?.stock).toBe(9);
     expect(
       (await db.pg.query("select * from alheir.yappy_receipts")).rows,
