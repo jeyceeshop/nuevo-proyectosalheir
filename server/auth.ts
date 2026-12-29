@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Invalid, type Rpc } from "./db.js";
 import {
   can,
+  fullAccess,
   modules,
   type Staff,
   type Permission,
@@ -187,7 +188,7 @@ export async function authorize(
   if (
     !staff.active ||
     (permission === "team"
-      ? !staff.owner
+      ? !fullAccess(staff)
       : permission !== "office" && !can(staff, permission))
   )
     throw new Invalid("No tienes permiso para esta operación.", 403);
@@ -198,13 +199,14 @@ export async function team(
   session: string,
   input: Record<string, unknown>,
 ) {
-  await authorize(rpc, session, "team");
+  const actor = await authorize(rpc, session, "team");
   const op = z
     .enum([
       "staff_create",
       "staff_pin",
       "staff_edit",
       "staff_status",
+      "staff_role",
       "events",
       "generate",
     ])
@@ -230,6 +232,8 @@ export async function team(
   const data: Record<string, unknown> = { session };
   if (op !== "staff_create") {
     data.id = z.uuid().parse(input.id);
+    if (actor.id === data.id)
+      throw new Invalid("No puedes modificar tu propia cuenta en Equipo.", 403);
     data.version = z.number().int().positive().parse(input.version);
   }
   if (op === "staff_create" || op === "staff_edit") {
@@ -242,6 +246,13 @@ export async function team(
     if (permissions.includes("payments") && !permissions.includes("orders"))
       throw new Invalid("Para confirmar pagos se requiere acceso a pedidos.");
     data.permissions = [...new Set(permissions)];
+  }
+  if (op === "staff_role") {
+    if (!actor.owner)
+      throw new Invalid("Solo el propietario puede asignar este rol.", 403);
+    if (actor.administrator === undefined)
+      throw new Invalid("Falta aplicar la actualización 002 de Supabase.", 503);
+    data.administrator = z.boolean().parse(input.administrator);
   }
   if (op === "staff_status") data.active = z.boolean().parse(input.active);
   if (op === "staff_create" || op === "staff_pin")

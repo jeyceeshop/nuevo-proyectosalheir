@@ -2,7 +2,11 @@
 
 ## 1. Preparar una base aislada
 
-Crea un proyecto de prueba en [Supabase](https://supabase.com/dashboard). En **SQL Editor**, ejecuta [001_alheir.sql](../supabase/001_alheir.sql) una sola vez como administrador de la base. El archivo instala el esquema privado `alheir`, sus tablas y funciones, los permisos y las políticas RLS dentro de una transacción. El esquema `public` debe estar disponible en la API de datos. Mantén `alheir` fuera de los esquemas expuestos.
+**Si ya instalaste la versión 001**, abre SQL Editor en el proyecto correspondiente y ejecuta solo [002_administrador.sql](../supabase/002_administrador.sql) con la cuenta de administración de la base. Esta actualización añade el rol, mantiene las cuentas, los permisos y los PIN, y deja el puesto libre. No requiere volver a activar al propietario ni cargar el catálogo. Publica después el código actualizado.
+
+**Instalación nueva**
+
+Crea un proyecto de prueba en [Supabase](https://supabase.com/dashboard). En **SQL Editor**, ejecuta [001_alheir.sql](../supabase/001_alheir.sql) una sola vez como administrador de la base y después ejecuta [002_administrador.sql](../supabase/002_administrador.sql). El primer archivo instala el esquema privado `alheir`, sus tablas y funciones, los permisos y las políticas RLS dentro de una transacción. El esquema `public` debe estar disponible en la API de datos. Mantén `alheir` fuera de los esquemas expuestos.
 
 El script se diseñó para una instalación nueva. Si ya existe el esquema, revisa el entorno y los respaldos antes de aplicar cualquier cambio. El proyecto anterior usaba SQLite o libSQL. No se leen, convierten ni borran esas bases automáticamente. Las cuentas administrativas anteriores no autentican en este sistema.
 
@@ -45,7 +49,7 @@ El comando de inicialización crea la configuración con el ITBMS del 7 % y el c
 
 2. Copia el valor en privado. Caduca en una hora y generar otro invalida el anterior. No compartas capturas del resultado.
 3. Abre **/admin → Acceso del propietario → Activación**. Introduce el nombre completo, la contraseña privada, la clave recién emitida y el PIN dos veces.
-4. Inicia sesión con el PIN personal. Revisa **Configuración → Base de datos** y comprueba que aparezca Supabase conectado. Solo puede existir un propietario.
+4. Inicia sesión con el PIN personal. Revisa **Configuración → Base de datos** y comprueba que aparezca Supabase conectado. Hay un único propietario principal. Puede delegar el acceso completo a una segunda persona desde Equipo.
 
 La clave se conserva como huella SHA-256. La base la consume en la misma transacción que crea la cuenta. Un fallo de validación no consume una clave válida. El inicio normal solicita únicamente el PIN.
 
@@ -65,9 +69,16 @@ En **Equipo → Añadir empleado**, indica nombre y cargo. Escribe un PIN de sei
 | Marketing | Editar campañas, beneficios y cupones. |
 | Finanzas | Ver el importe y el número de pagos confirmados en Resumen. |
 | Configuración | Identidad, contacto, entregas, métodos de pago e impuestos. |
-| Equipo | Solo propietario. Altas, perfiles, permisos, estado, renovación de PIN y auditoría. |
+| Equipo | El propietario y el administrador gestionan empleados, permisos, PIN e historial. Solo el propietario asigna o retira el rol de administrador. |
 
 Los permisos reflejan los módulos que existen en la tienda. No hay agenda, mensajería en vivo ni pasarela de cobro. Guardar cambios de empleado, renovar un PIN o desactivar la cuenta invalida sus sesiones. Una cuenta reactivada tiene que autenticarse otra vez. En **Equipo → Historial de actividad**, filtra por empleado y carga páginas anteriores. Cada evento conserva fecha, actor, acción, módulo y registro afectado. Las fechas se presentan en hora de Panamá.
+
+### Asignar o retirar al administrador adicional
+
+1. Inicia sesión como propietario y abre **Equipo**. Si aún no existe la cuenta, usa **Añadir empleado**. Elige permisos individuales que pueda conservar si le retiras la administración.
+2. En la ficha de una persona activa, pulsa **Asignar administrador** y revisa su nombre antes de pulsar **Confirmar asignación**. Su sesión se cierra y puede volver a entrar con su propio PIN.
+3. El administrador tiene el mismo resumen y acceso a todos los módulos, incluidos pagos, configuración, Equipo e historial. No puede cambiar su propia cuenta desde Equipo, modificar al propietario ni delegar el rol. La recuperación con contraseña privada y clave de Supabase sigue reservada al propietario.
+4. Para cambiar de administrador, selecciona **Retirar rol de administrador → Confirmar retiro** en la ficha actual. La cuenta vuelve a sus permisos individuales. Desactivarla también libera el puesto y reactivarla no le devuelve el rol. Cada cambio cierra sus sesiones y queda en el historial.
 
 ## 5. Recuperar al propietario
 

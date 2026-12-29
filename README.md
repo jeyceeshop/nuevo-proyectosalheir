@@ -2,13 +2,13 @@
 
 Tienda de tecnología para Panamá en español y USD. La interfaz usa React y Vite. El servidor Node.js valida las operaciones y llama a PostgreSQL de Supabase. El portal privado se encuentra en `/admin`.
 
-[Instalación y recuperación del portal](docs/administracion.md) · [SQL para Supabase](supabase/001_alheir.sql) · [Variables del servidor](.env.example)
+[Instalación y recuperación del portal](docs/administracion.md) · [SQL inicial](supabase/001_alheir.sql) · [Actualización de roles](supabase/002_administrador.sql) · [Variables del servidor](.env.example)
 
 [Portada](docs/capturas/inicio1440.webp) · [Catálogo](docs/capturas/catalogo1440.webp) · [Acceso por PIN](docs/capturas/pin1440.webp) · [Acceso móvil](docs/capturas/pin390.webp) · [Equipo](docs/capturas/equipo.webp)
 
 ## Preparación
 
-Usa Node.js 24 LTS y npm. Empieza en un proyecto de pruebas vacío. Aplica el SQL e introduce las seis variables privadas de la [guía](docs/administracion.md) antes de inicializar. El cambio desde SQLite o Turso no copia datos existentes. Conserva y respalda la instalación anterior hasta validar la migración por separado.
+Usa Node.js 24 LTS y npm. Empieza en un proyecto de pruebas vacío. Aplica los archivos SQL 001 y 002 en orden e introduce las seis variables privadas de la [guía](docs/administracion.md) antes de inicializar. El cambio desde SQLite o Turso no copia datos existentes. Conserva y respalda la instalación anterior hasta validar la migración por separado.
 
 ```sh
 npm ci
@@ -26,7 +26,7 @@ El servidor de desarrollo usa por defecto http://localhost:5173. Debe coincidir 
 - **Cotizaciones** conserva solicitudes de `/empresas` con sus productos e importes. No descuenta unidades. Los PDF son resúmenes sin validez fiscal.
 - **Clientes y consultas** reúne perfiles, contactos de pedidos, solicitudes de soporte, garantías, devoluciones y altas al boletín. Puedes marcar los casos como resueltos o reabrirlos. El cliente ve el estado en Mi cuenta → Notificaciones.
 - **Marketing y configuración** controla campañas, beneficios, cupones, datos de contacto, logo, color, entrega, impuestos y métodos de pago. El ITBMS inicial es del 7 % sobre el subtotal tras el descuento. El envío se añade al final. La tarifa inicial es USD 5 a domicilio y USD 0 para retiro. Una instalación nueva empieza sin cupones activos.
-- **Equipo** está reservado al propietario. Desde allí se asignan módulos, se renuevan PIN y se consulta la actividad.
+- **Equipo** permite al propietario y al administrador gestionar empleados, renovar PIN y consultar la actividad. Solo el propietario puede asignar o retirar el rol de administrador adicional. Para una base con 001 ya instalada, ejecuta únicamente [002_administrador.sql](supabase/002_administrador.sql).
 
 ## Datos y acceso
 

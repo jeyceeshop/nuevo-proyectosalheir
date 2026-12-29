@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, issue } from "../services/api";
 import {
+  fullAccess,
   modules,
   type Activity,
   type Staff,
@@ -149,12 +150,16 @@ function Log({ office }: { office: Office }) {
 export function Team({ office, save }: Props) {
   const [editor, edit] = useState<Editor>(),
     [error, E] = useState("");
+  const [roleTarget, setRoleTarget] = useState<Staff>();
   const person = editor?.person;
+  const delegate = office.team?.find((member) => member.administrator);
+  const canAssign =
+    office.staff.owner && office.staff.administrator !== undefined;
   function open(value?: Editor) {
     E("");
     edit(value);
   }
-  if (!office.staff.owner) return null;
+  if (!fullAccess(office.staff)) return null;
   return (
     <>
       <section className="deskBox stack">
@@ -168,6 +173,21 @@ export function Team({ office, save }: Props) {
             Añadir empleado
           </button>
         </div>
+        {office.staff.owner && (
+          <div className="roleInfo">
+            <ShieldCheck aria-hidden="true" />
+            <div>
+              <strong>Administrador adicional</strong>
+              <p>
+                {!canAssign
+                  ? "Para habilitar este rol, aplica la actualización 002 en Supabase."
+                  : delegate
+                    ? `${delegate.name} tiene acceso completo. Retira su rol antes de asignarlo a otra persona.`
+                    : "Puedes dar acceso completo a una persona. Añade un empleado o elige una cuenta activa de la lista."}
+              </p>
+            </div>
+          </div>
+        )}
         {office.team?.map((s) => (
           <article key={s.id} className="member">
             <div className="row">
@@ -180,61 +200,121 @@ export function Team({ office, save }: Props) {
                 {s.active ? "Activo" : "Inactivo"}
               </span>
             </div>
-            {s.owner ? (
+            {fullAccess(s) ? (
               <span className="row">
                 <ShieldCheck />
-                Acceso completo
+                {s.owner ? "Propietario principal" : "Administrador"} · Acceso
+                completo
               </span>
             ) : (
-              <>
-                <p>
-                  {s.permissions.map((k) => modules[k]).join(" · ") ||
-                    "Sin permisos asignados"}
-                </p>
-                <div className="row flex-wrap">
-                  <button
-                    className="link"
-                    onClick={() => open({ person: s, action: "staff_edit" })}
-                  >
-                    <UserRoundCog />
-                    Editar permisos
+              <p>
+                {s.permissions.map((k) => modules[k]).join(" · ") ||
+                  "Sin permisos asignados"}
+              </p>
+            )}
+            {!s.owner && s.id !== office.staff.id && (
+              <div className="row flex-wrap">
+                {canAssign && s.active && (!delegate || s.administrator) && (
+                  <button className="link" onClick={() => setRoleTarget(s)}>
+                    <ShieldCheck />
+                    {s.administrator
+                      ? "Retirar rol de administrador"
+                      : "Asignar administrador"}
                   </button>
-                  <button
-                    className="link"
-                    onClick={() => open({ person: s, action: "staff_pin" })}
-                  >
-                    <KeyRound />
-                    Renovar PIN
-                  </button>
-                  <button
-                    className="link"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          (s.active
+                )}
+                <button
+                  className="link"
+                  onClick={() => open({ person: s, action: "staff_edit" })}
+                >
+                  <UserRoundCog />
+                  {s.administrator ? "Editar perfil" : "Editar permisos"}
+                </button>
+                <button
+                  className="link"
+                  onClick={() => open({ person: s, action: "staff_pin" })}
+                >
+                  <KeyRound />
+                  Renovar PIN
+                </button>
+                <button
+                  className="link"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        (s.administrator
+                          ? "¿Retirar el rol de administrador, desactivar la cuenta y cerrar las sesiones de "
+                          : s.active
                             ? "¿Desactivar la cuenta y cerrar las sesiones de "
                             : "¿Activar la cuenta de ") +
-                            s.name +
-                            "?",
-                        )
+                          s.name +
+                          "?",
                       )
-                        void save("staff_status", {
-                          id: s.id,
-                          version: s.version,
-                          active: !s.active,
-                        });
-                    }}
-                  >
-                    <Power />
-                    {s.active ? "Desactivar" : "Activar"}
-                  </button>
-                </div>
-              </>
+                    )
+                      void save("staff_status", {
+                        id: s.id,
+                        version: s.version,
+                        active: !s.active,
+                      });
+                  }}
+                >
+                  <Power />
+                  {s.active ? "Desactivar" : "Activar"}
+                </button>
+              </div>
             )}
           </article>
         ))}
       </section>
       <Log office={office} />
+      {roleTarget && (
+        <Modal
+          center
+          title={
+            roleTarget.administrator
+              ? "Retirar rol de administrador"
+              : "Asignar administrador"
+          }
+          close={() => setRoleTarget(undefined)}
+        >
+          <div className="stack">
+            <p>
+              <strong>{roleTarget.name}</strong>
+              {roleTarget.administrator
+                ? " volverá a tener sus permisos individuales. Perderá el acceso a Equipo y al historial."
+                : " podrá gestionar todos los módulos, incluidos pagos, configuración, equipo e historial. Solo tú podrás asignar o retirar este rol."}
+            </p>
+            <p>
+              Se cerrarán sus sesiones. Podrá volver a entrar con su mismo PIN.
+            </p>
+            <div className="row between flex-wrap">
+              <button className="link" onClick={() => setRoleTarget(undefined)}>
+                Cancelar
+              </button>
+              <button
+                className="btn"
+                onClick={async () => {
+                  await save(
+                    "staff_role",
+                    {
+                      id: roleTarget.id,
+                      version: roleTarget.version,
+                      administrator: !roleTarget.administrator,
+                    },
+                    roleTarget.administrator
+                      ? "Rol de administrador retirado"
+                      : "Administrador asignado",
+                  );
+                  setRoleTarget(undefined);
+                }}
+              >
+                {roleTarget.administrator
+                  ? "Confirmar retiro"
+                  : "Confirmar asignación"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {editor && (
         <Modal
           title={
@@ -258,7 +338,9 @@ export function Team({ office, save }: Props) {
                 editor.action,
                 {
                   ...Object.fromEntries(f),
-                  permissions: f.getAll("permissions"),
+                  permissions: person?.administrator
+                    ? person.permissions
+                    : f.getAll("permissions"),
                   id: person?.id,
                   version: person?.version,
                 },
@@ -298,9 +380,15 @@ export function Team({ office, save }: Props) {
               <b>{person?.name}</b>
             )}
             {editor.action !== "staff_edit" && <NewPin generate />}
-            {editor.action !== "staff_pin" && (
-              <Permissions initial={person?.permissions || []} />
-            )}
+            {editor.action !== "staff_pin" &&
+              (person?.administrator ? (
+                <small>
+                  El administrador tiene acceso completo. Sus permisos
+                  individuales se conservan por si retiras el rol.
+                </small>
+              ) : (
+                <Permissions initial={person?.permissions || []} />
+              ))}
             {person && (
               <small>Guardar cerrará las sesiones de este empleado.</small>
             )}

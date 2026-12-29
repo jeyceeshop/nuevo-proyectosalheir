@@ -1242,6 +1242,24 @@ body:has(.staff) {
 .admin dialog .pinEntry > span {
   height: 45px;
 }
+.roleInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #eef5ff;
+  color: var(--corp);
+}
+.roleInfo svg {
+  flex: none;
+  width: 21px;
+}
+.roleInfo p {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #405775;
+}
 .member,
 .eventLine {
   border-top: 1px solid var(--stroke);

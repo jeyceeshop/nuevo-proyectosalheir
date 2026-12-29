@@ -114,6 +114,7 @@ export function createHandler(rpc: Rpc) {
         case "staff_pin":
         case "staff_edit":
         case "staff_status":
+        case "staff_role":
         case "generate":
         case "events":
           return send(await team(rpc, session, input));

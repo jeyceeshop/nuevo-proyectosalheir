@@ -19,7 +19,7 @@ import { groups } from "../src/data/catalog.js";
 import geo from "../src/data/panama.json" with { type: "json" };
 import { Invalid, type Rpc, type Config } from "./db.js";
 import { authorize, mac, emailSchema } from "./auth.js";
-import { can } from "../src/services/permissions.js";
+import { can, fullAccess } from "../src/services/permissions.js";
 export type Input = Record<string, unknown>;
 export const profileFields = [
   ...contact,
@@ -221,8 +221,8 @@ export async function snapshot(rpc: Rpc, session: string, input: Input) {
     moves: can(staff, "inventory") ? data.moves : [],
     coupons: can(staff, "marketing") ? data.coupons : {},
     finance: can(staff, "finance") ? data.finance : undefined,
-    team: staff.owner ? data.team : undefined,
-    events: staff.owner ? data.events : undefined,
+    team: fullAccess(staff) ? data.team : undefined,
+    events: fullAccess(staff) ? data.events : undefined,
   };
   return { store, office };
 }

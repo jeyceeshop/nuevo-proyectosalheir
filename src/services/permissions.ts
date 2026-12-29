@@ -17,6 +17,7 @@ export type Staff = {
   department: string;
   active: boolean;
   owner: boolean;
+  administrator?: boolean;
   permissions: Permission[];
   version: number;
 };
@@ -29,8 +30,12 @@ export type Activity = {
   record: string;
   action: string;
 };
+export function fullAccess(person: Staff) {
+  return person.active && (person.owner || person.administrator === true);
+}
 export function can(person: Staff, permission: Permission) {
   return (
-    person.active && (person.owner || person.permissions.includes(permission))
+    fullAccess(person) ||
+    (person.active && person.permissions.includes(permission))
   );
 }

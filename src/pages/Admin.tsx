@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import Papa from "papaparse";
 import { Team } from "../components/Team";
-import { can, type Staff } from "../services/permissions";
+import { can, fullAccess, type Staff } from "../services/permissions";
 import { Access } from "../components/Access";
 import { api, issue, ApiError } from "../services/api";
 import { useShop, refresh, logout } from "../state/store";
@@ -706,7 +706,7 @@ const sections = [
 type Tab = (typeof sections)[number][0];
 function visible(person: Staff, tab: Tab) {
   if (tab === "Resumen") return true;
-  if (tab === "Equipo") return person.owner;
+  if (tab === "Equipo") return fullAccess(person);
   const allowed = {
     Productos: "products",
     Pedidos: "orders",
@@ -733,7 +733,7 @@ function customers(office: Office) {
 function Overview({ office, go }: { office: Office; go: (tab: Tab) => void }) {
   const { products } = useShop();
   const { orders, quotes, inbox } = office;
-  if (!office.staff.owner)
+  if (!fullAccess(office.staff))
     return (
       <>
         <section className="deskBox stack">

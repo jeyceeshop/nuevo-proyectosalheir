@@ -30,6 +30,11 @@ export function databaseError(code: string) {
       return new Invalid("Clave incorrecta, vencida o ya utilizada.", 401);
     case "23505":
       return new Invalid("Este PIN o correo ya está en uso.", 409);
+    case "P0410":
+      return new Invalid(
+        "Ya hay un administrador. Retira su rol antes de asignarlo a otra persona.",
+        409,
+      );
     case "P0409":
       return new Invalid(
         "El registro cambió o ya fue procesado. Actualiza y revisa los datos.",

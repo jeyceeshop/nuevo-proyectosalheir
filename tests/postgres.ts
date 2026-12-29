@@ -9,6 +9,7 @@ export async function testDatabase() {
     "create role anon; create role authenticated; create role service_role;",
   );
   await pg.exec(readFileSync("supabase/001_alheir.sql", "utf8"));
+  await pg.exec(readFileSync("supabase/002_administrador.sql", "utf8"));
   const rpc: Rpc = async <T>(op: string, p: Record<string, unknown>) => {
     try {
       return await pg.transaction(async (tx) => {

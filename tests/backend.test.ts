@@ -50,6 +50,7 @@ function browser() {
     const result = await r.json();
     expect(r.status, result.error).toBe(status);
     return result as {
+      pin: string;
       store: Snapshot;
       office: Office;
       id: string;
@@ -390,6 +391,113 @@ test("Equipo, separación de módulos en API y SQL, permisos y revocación", asy
   await employee("adminLogin", { pin: second }, 401);
   await admin("staff_status", { id: person.id, version: 4, active: true });
   await employee("adminLogin", { pin: second });
+}, 20000);
+test("el propietario delega el panel completo a una sola cuenta y puede retirarlo", async () => {
+  const other = browser();
+  const { pin: personal } = await admin("generate");
+  await admin("staff_create", {
+    name: "Cuenta de prueba",
+    department: "Operaciones",
+    pin: personal,
+    confirm: personal,
+    permissions: ["inventory"],
+    owner: true,
+    administrator: true,
+  });
+  const ownerView = (await admin("load", { office: true })).office;
+  const candidate = ownerView.team!.find(
+    (s) => s.department === "Operaciones",
+  )!;
+  const another = ownerView.team!.find((s) => s.department === "Logística")!;
+  expect(candidate).toMatchObject({ owner: false, administrator: false });
+  const grant = {
+    id: candidate.id,
+    version: candidate.version,
+    administrator: true,
+  };
+  await other("adminLogin", { pin: personal });
+  await other("staff_role", grant, 403);
+  await admin("staff_role", { ...grant, administrator: "true" }, 400);
+  await admin("staff_role", grant);
+  expect((await other("load")).store.isAdmin).toBe(false);
+  await admin("staff_role", grant, 409);
+  const second = {
+    id: another.id,
+    version: another.version,
+    administrator: true,
+  };
+  await admin("staff_role", second, 409);
+  await other("adminLogin", { pin: personal });
+  const { office } = await other("load", { office: true });
+  expect(office.staff).toMatchObject({ owner: false, administrator: true });
+  const current = (await admin("load", { office: true })).office;
+  expect({ ...office, staff: current.staff }).toEqual(current);
+  expect(office.events).toContainEqual(
+    expect.objectContaining({
+      employee: current.staff.id,
+      action: "Asignación de rol de administrador",
+    }),
+  );
+  await other("events", { before: office.events![0].id });
+  await other("staff_role", second, 403);
+  await other("staff_status", { ...current.staff, active: false }, 403);
+  await other("staff_status", { ...office.staff, active: false }, 403);
+  const session = (
+    await db.pg.query<{ hash: string }>(
+      "select hash from alheir.sessions where employee=$1",
+      [candidate.id],
+    )
+  ).rows[0].hash;
+  await expect(
+    db.rpc("staff_role", { session, ...second }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    db.rpc("staff_status", { session, ...current.staff, active: false }),
+  ).rejects.toMatchObject({ status: 403 });
+  await other("staff_edit", {
+    ...another,
+    permissions: ["products"],
+    administrator: true,
+  });
+  const edited = (await other("load", { office: true })).office.team!.find(
+    (s) => s.id === another.id,
+  )!;
+  expect(edited).toMatchObject({
+    administrator: false,
+    permissions: ["products"],
+  });
+  await admin("staff_role", {
+    ...grant,
+    version: office.staff.version,
+    administrator: false,
+  });
+  expect((await other("load")).store.isAdmin).toBe(false);
+  await other("adminLogin", { pin: personal });
+  const restricted = (await other("load", { office: true })).office;
+  expect(restricted.staff.permissions).toEqual(["inventory"]);
+  expect(restricted.team).toBeUndefined();
+  expect(restricted.finance).toBeUndefined();
+  await other("events", { before: 100 }, 403);
+  await admin("staff_role", { ...second, version: edited.version });
+  await admin("staff_status", {
+    id: edited.id,
+    version: edited.version + 1,
+    active: false,
+  });
+  await admin("staff_role", { ...second, version: edited.version + 2 }, 409);
+  await admin("staff_status", {
+    id: edited.id,
+    version: edited.version + 2,
+    active: true,
+  });
+  const after = (await admin("load", { office: true })).office;
+  expect(after.team!.filter((s) => s.administrator)).toHaveLength(0);
+  expect(after.events).toContainEqual(
+    expect.objectContaining({
+      employee: current.staff.id,
+      action: "Retiro de rol de administrador",
+    }),
+  );
 }, 20000);
 test("recuperación exige contraseña y clave vigente de un solo uso", async () => {
   await db.pg.exec("delete from alheir.limits");

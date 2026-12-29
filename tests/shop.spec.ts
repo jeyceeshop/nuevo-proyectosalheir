@@ -514,6 +514,36 @@ test("el propietario crea un PIN y el empleado ve solo sus módulos", async ({
   await expect(employee.locator("aside").getByText("Consultas")).toBeVisible();
   await expect(employee.locator("aside").getByText("Equipo")).toHaveCount(0);
   await expect(employee.locator("aside").getByText("Pedidos")).toHaveCount(0);
+  await p.getByRole("button", { name: "Asignar administrador" }).click();
+  await d.getByRole("button", { name: "Confirmar asignación" }).click();
+  await expect(d).not.toBeVisible();
+  await expect(p.getByText("Administrador · Acceso completo")).toBeVisible();
+  await employee.reload();
+  await entry.fill(pin);
+  await employee.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    employee.getByText("Pagos confirmados", { exact: true }),
+  ).toBeVisible();
+  await employee.locator("aside").getByText("Equipo").click();
+  await expect(employee.getByText("Historial de actividad")).toBeVisible();
+  await expect(
+    employee.getByRole("button", { name: "Añadir empleado" }),
+  ).toBeVisible();
+  await expect(
+    employee.getByRole("button", {
+      name: /asignar administrador|retirar rol|renovar PIN/i,
+    }),
+  ).toHaveCount(0);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByRole("button", { name: "Retirar rol de administrador" }).click();
+  await d.getByRole("button", { name: "Confirmar retiro" }).click();
+  await expect(d).not.toBeVisible();
+  await expect(
+    p.getByRole("button", { name: "Asignar administrador" }),
+  ).toBeVisible();
+  await employee.reload();
+  await expect(entry).toBeVisible();
+  await p.setViewportSize({ width: 1440, height: 900 });
   p.once("dialog", (dialog) => dialog.accept());
   await p.getByRole("button", { name: "Desactivar", exact: true }).click();
   await expect(
