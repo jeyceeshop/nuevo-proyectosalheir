@@ -132,7 +132,10 @@ test("Botón V2 vincula sesión, importe y un único IPN firmado con el pedido",
       "https://api-comecom-uat.yappycloud.com/payments/validate/merchant",
     );
     expect(calls[0].data).toEqual({ merchantId, urlDomain: domain });
-    await expect(run()).rejects.toMatchObject({ status: 503 });
+    await expect(run()).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining("Creación de la orden · E010"),
+    });
     expect(await run("yappyStatus")).toEqual({ status: "ready" });
     fail = false;
     const attempted = new Set<string>();

@@ -37,19 +37,43 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     const current = () => centAction(rpc, scoped, "centStatus");
     const start = () => centAction(rpc, scoped, "centStart");
     const before = await rpc("pricing", {});
+    let merchantFailure = true;
     const requests: { url: string; body: Record<string, string> }[] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       requests.push({ url, body: JSON.parse(String(init.body)) });
+      if (merchantFailure)
+        return Response.json(
+          { status: { code: "E011", description: key }, body: null },
+          { status: 400 },
+        );
       return Response.json({
         body: url.endsWith("/merchant")
           ? { token: randomUUID() }
           : {
-              transactionId: randomUUID(),
+              transactionId: 1735555000000,
               documentName: "local",
               token: randomUUID(),
             },
       });
     });
+    const validate = () => centAction(rpc, session, "centValidate");
+    const error = await validate().catch((err) => err);
+    if (!(error instanceof Error))
+      throw Error("Se esperaba el rechazo de Yappy");
+    expect(error.message).toContain(
+      "Validación del comercio · E011 · HTTP 400",
+    );
+    expect(error.message).not.toContain(key);
+    merchantFailure = false;
+    expect(await validate()).toEqual({ domain });
+    expect(requests.map((r) => r.url.endsWith("/validate/merchant"))).toEqual([
+      true,
+      true,
+    ]);
+    expect(await centAction(rpc, session, "centOwner")).toMatchObject({
+      status: "none",
+    });
+    requests.length = 0;
     await expect(centAction(rpc, session, "centStart")).rejects.toMatchObject({
       status: 403,
     });
@@ -65,6 +89,9 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     expect(requests).toHaveLength(0);
     const results = await Promise.allSettled([start(), start()]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "fulfilled")).toMatchObject({
+      value: { transactionId: "1735555000000" },
+    });
     expect(requests).toHaveLength(2);
     expect(requests[1].url).toBe(
       "https://apipagosbg.bgeneral.cloud/payments/payment-wc",

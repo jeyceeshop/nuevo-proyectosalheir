@@ -24,17 +24,18 @@ function config(privatePayment = false) {
       ? "production"
       : buttonEnvironment();
   const {
-    YAPPY_MERCHANT_ID: merchantId,
+    YAPPY_MERCHANT_ID: rawMerchantId,
     YAPPY_BUTTON_SECRET: secret,
     YAPPY_TEST_PHONE: phone,
     PUBLIC_SITE_URL: site,
     VERCEL_ENV: deploy,
   } = process.env;
+  const merchantId = rawMerchantId?.trim();
   if (
     !environment ||
     !site ||
     (environment === "sandbox" && !/^6[0-9]{7}$/.test(phone || "")) ||
-    !merchantId?.trim() ||
+    !merchantId ||
     !secret ||
     !/^[A-Za-z0-9+/]+={0,2}$/.test(secret) ||
     (deploy && (deploy === "production") !== (environment === "production"))
@@ -73,9 +74,31 @@ export async function prepareButton(rpc: Rpc) {
   const { environment } = await ready(rpc);
   return { mode: "button" as const, environment, reference: identifier() };
 }
+type Step = "validate/merchant" | "payment-wc";
+const hints: Record<string, string> = {
+  E005: "El número no está registrado en Yappy.",
+  E007: "Yappy ya registró esta referencia. Comprueba el movimiento antes de iniciar otra orden.",
+  E009: "Yappy rechazó la longitud del identificador de la orden.",
+  E010: "Yappy rechazó el desglose del importe.",
+  E011: "Revisa el dominio registrado y la dirección del IPN.",
+  E100: "Yappy rechazó el formato de la solicitud.",
+};
+function providerError(step: Step, detail: string, code?: string) {
+  const stage =
+    step === "validate/merchant"
+      ? "Validación del comercio"
+      : "Creación de la orden";
+  const help =
+    (code && hints[code]) ||
+    (step === "validate/merchant"
+      ? "Verifica que el ID y el dominio correspondan al mismo botón de producción."
+      : "Consulta el estado antes de volver a pagar.");
+  // No registrar ni devolver el cuerpo de la respuesta, cabeceras o tokens.
+  return new Invalid(`${stage} · ${detail}. ${help}`, 503);
+}
 async function post(
   cfg: Config,
-  path: string,
+  path: Step,
   data: Record<string, unknown>,
   authorization?: string,
 ) {
@@ -91,13 +114,30 @@ async function post(
       },
       body: JSON.stringify(data),
     });
-    if (!response.ok) throw unavailable();
-    const result = await response.json();
-    if (!result?.body || /^E\d+$/i.test(String(result.status?.code)))
-      throw unavailable();
+    const result = await response.json().catch(() => null);
+    const rawCode = String(result?.status?.code ?? "")
+      .trim()
+      .toUpperCase();
+    const code = /^(?:E\d{3,5}|YP-\d{4})$/.test(rawCode) ? rawCode : undefined;
+    if (!response.ok || code?.startsWith("E") || !result?.body) {
+      const details = [code, !response.ok ? "HTTP " + response.status : ""]
+        .filter(Boolean)
+        .join(" · ");
+      throw providerError(
+        path,
+        details || "Respuesta incompleta de Yappy",
+        code,
+      );
+    }
     return result.body as unknown;
-  } catch {
-    throw unavailable();
+  } catch (err) {
+    if (err instanceof Invalid) throw err;
+    throw providerError(
+      path,
+      err instanceof Error && err.name === "TimeoutError"
+        ? "Yappy tardó demasiado en responder"
+        : "No se pudo conectar con Yappy",
+    );
   }
 }
 const token = z.string().trim().min(1);
@@ -107,9 +147,13 @@ async function validate(cfg: Config) {
     urlDomain: cfg.domain,
   });
   const parsed = z
-    .object({ token, epochTime: z.coerce.number().int().positive().optional() })
+    .object({
+      token,
+      epochTime: z.coerce.number().int().positive().optional().catch(undefined),
+    })
     .safeParse(response);
-  if (!parsed.success) throw unavailable();
+  if (!parsed.success)
+    throw providerError("validate/merchant", "Falta la autorización de Yappy");
   return parsed.data;
 }
 export async function checkButton(rpc: Rpc) {
@@ -157,10 +201,33 @@ async function createPayment(
     merchant.token,
   );
   const payment = z
-    .object({ transactionId: token.max(128), documentName: token, token })
+    .object({
+      transactionId: z.union([
+        token.max(128),
+        z.number().int().positive().transform(String),
+      ]),
+      documentName: token,
+      token,
+    })
     .safeParse(response);
-  if (!payment.success || payment.data.token === merchant.token)
-    throw unavailable();
+  if (!payment.success) {
+    const field = payment.error.issues[0]?.path[0];
+    const label =
+      field === "transactionId"
+        ? "identificador"
+        : field === "documentName"
+          ? "documento"
+          : "token";
+    throw providerError(
+      "payment-wc",
+      "Yappy devolvió un " + label + " de pago inválido",
+    );
+  }
+  if (payment.data.token === merchant.token)
+    throw providerError(
+      "payment-wc",
+      "No se recibió un token independiente para el botón",
+    );
   return payment.data;
 }
 
@@ -177,12 +244,21 @@ export async function centAction(
     process.env.YAPPY_BUTTON_ENV !== "centavo"
   )
     throw new Invalid("Acceso privado no disponible.", 403);
-  if (action === "centOwner" || action === "centOpen") {
+  if (
+    action === "centOwner" ||
+    action === "centOpen" ||
+    action === "centValidate"
+  ) {
     const staff = await authorize(rpc, session, "settings");
     if (!staff.owner)
       throw new Invalid("Solo el propietario puede abrir este cobro.", 403);
     if (action === "centOwner") return rpc("cent_owner", { session });
-    config(true);
+    const cfg = config(true);
+    if (action === "centValidate") {
+      await limit(rpc, "cent:validate:" + staff.id, 8);
+      await validate(cfg);
+      return { domain: cfg.domain };
+    }
     await limit(rpc, "cent:open:" + staff.id, 5);
     return rpc("cent_open", {
       session,
@@ -197,6 +273,7 @@ export async function centAction(
   if (action !== "centStart") throw new Invalid("Acceso restringido.", 403);
   const cfg = config(true);
   const { orderId } = await rpc<{ orderId: string }>("cent_begin", { session });
+  let attaching = false;
   try {
     const payment = await createPayment(cfg, orderId, {
       total: "0.01",
@@ -204,6 +281,7 @@ export async function centAction(
       taxes: "0.00",
       discount: "0.00",
     });
+    attaching = true;
     if (
       (await rpc("cent_attach", {
         session,
@@ -215,7 +293,18 @@ export async function centAction(
     return payment;
   } catch (error) {
     await rpc("cent_abort", { session, orderId }).catch(() => {});
-    throw error;
+    const failure = attaching
+      ? new Invalid(
+          "Registro de la orden · No se pudo guardar la transacción en Supabase. Consulta el estado antes de volver a pagar.",
+          503,
+        )
+      : error;
+    console.warn(
+      "Yappy · cobro privado",
+      orderId,
+      failure instanceof Invalid ? failure.message : "Error interno",
+    );
+    throw failure;
   }
 }
 export async function buttonAction(

@@ -12,7 +12,7 @@ function detail(data: Result) {
   if (data.status === "none") return "Todavía no se ha iniciado el cobro.";
   if (data.status === "creating") return "Preparando el cobro…";
   if (data.status === "ready") return "El pago aún no se ha iniciado.";
-  if (data.status === "aborted") return "No se pudo iniciar el pago.";
+  if (data.status === "aborted") return "El intento anterior no se completó.";
   return outcomes[data.status];
 }
 
@@ -20,6 +20,7 @@ export function CentavoSettings() {
   const [result, set] = useState<Result>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
+  const [validated, setValidated] = useState("");
   async function check() {
     lock(true);
     fail("");
@@ -50,6 +51,35 @@ export function CentavoSettings() {
       {error && <p role="alert">{error}</p>}
       {result && !closed && (
         <>
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              lock(true);
+              fail("");
+              setValidated("");
+              try {
+                const { domain } = await api<{ domain: string }>(
+                  "centValidate",
+                );
+                setValidated(domain);
+              } catch (err) {
+                fail(issue(err));
+              } finally {
+                lock(false);
+              }
+            }}
+          >
+            Validar comercio
+          </button>
+          <small role="status">
+            {validated
+              ? "Yappy autorizó el comercio para " +
+                validated +
+                ". No se generó ningún cobro."
+              : "Comprueba el ID y dominio con Yappy sin crear una orden ni cerrar tu sesión."}
+          </small>
           <small>
             Al continuar se cerrará tu sesión de administración. Tendrás 15
             minutos para iniciar el pago. Una vez iniciado, sigue el plazo que
@@ -135,7 +165,7 @@ export function CentavoPage() {
               </>
             ) : (
               <strong className="row" role="status">
-                <ShieldCheck />
+                {result.status === "E" && <ShieldCheck />}
                 {detail(result)} · B/.0.01
               </strong>
             )}

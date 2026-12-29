@@ -216,3 +216,44 @@ test("la página privada solo carga el componente con sesión de pago y espera e
   expect(starts).toBe(1);
   expect(scripts).toBe(1);
 });
+
+test("el cobro privado conserva el código de Yappy al pasar a aborted", async ({
+  page,
+}) => {
+  let attempts = 0;
+  await page.route("https://bt-cdn.yappy.cloud/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: `customElements.define("btn-yappy", class extends HTMLElement {
+      connectedCallback(){this.innerHTML="<button>Pagar con Yappy</button>";this.onclick=()=>this.dispatchEvent(new Event("eventClick"));}
+    });`,
+    }),
+  );
+  await page.route("**/api/shop", (route) => {
+    const data = route.request().postDataJSON();
+    if (data.action === "centStart") {
+      attempts++;
+      return route.fulfill({
+        status: 503,
+        json: {
+          error:
+            "Creación de la orden · E010. Yappy rechazó el desglose del importe.",
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        orderId: "T1234567890123",
+        status: attempts ? "aborted" : "ready",
+      },
+    });
+  });
+  await page.goto("/admin/yappy");
+  await page.getByRole("button", { name: "Pagar con Yappy" }).click();
+  await expect(page.locator("btn-yappy")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText(
+    "Creación de la orden · E010",
+  );
+  expect(attempts).toBe(1);
+});

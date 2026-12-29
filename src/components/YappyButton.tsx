@@ -73,6 +73,7 @@ export function PaymentWidget({
   // El pago privado no recibe un pedido ni un importe del navegador.
   const privatePayment = id === undefined;
   const [final, setFinal] = useState("");
+  const startFailure = useRef("");
   const container = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
   const [waiting, setWaiting] = useState(initialStatus === "pending");
@@ -108,6 +109,7 @@ export function PaymentWidget({
     const start = async () => {
       if (locked) return;
       locked = true;
+      startFailure.current = "";
       button.isButtonLoading = true;
       setMessage("Preparando el pago…");
       try {
@@ -122,7 +124,8 @@ export function PaymentWidget({
       } catch (err) {
         if (!active) return;
         button.isButtonLoading = false;
-        setMessage(issue(err));
+        startFailure.current = issue(err);
+        setMessage(startFailure.current);
         setWaiting(true);
       }
     };
@@ -170,7 +173,8 @@ export function PaymentWidget({
           if (privatePayment && status !== "ready") {
             setFinal(
               status === "aborted" || status === "cancelled"
-                ? "No se pudo completar el pago."
+                ? startFailure.current ||
+                    "No se pudo iniciar el pago. Valida el comercio en Configuración."
                 : outcomes[status],
             );
             setWaiting(false);
