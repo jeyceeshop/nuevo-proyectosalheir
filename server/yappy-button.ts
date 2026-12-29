@@ -115,12 +115,39 @@ async function post(
       body: JSON.stringify(data),
     });
     const result = await response.json().catch(() => null);
-    const rawCode = String(result?.status?.code ?? "")
+    const rawCode = String(
+      result?.status?.code ?? result?.code ?? result?.error?.code ?? "",
+    )
       .trim()
       .toUpperCase();
     const code = /^(?:E\d{3,5}|YP-\d{4})$/.test(rawCode) ? rawCode : undefined;
     if (!response.ok || code?.startsWith("E") || !result?.body) {
-      const details = [code, !response.ok ? "HTTP " + response.status : ""]
+      // Mostrar solo nombres de campos conocidos, nunca valores devueltos por el proveedor.
+      const diagnostic = JSON.stringify([
+        result?.status?.description,
+        result?.message,
+        result?.errors,
+        result?.error,
+      ]);
+      const fields = [
+        "aliasYappy",
+        "paymentDate",
+        "merchantId",
+        "orderId",
+        "domain",
+        "ipnUrl",
+        "discount",
+        "taxes",
+        "subtotal",
+        "total",
+      ].filter((field) =>
+        new RegExp("\\b" + field + "\\b", "i").test(diagnostic),
+      );
+      const details = [
+        code,
+        !response.ok ? "HTTP " + response.status : "",
+        fields.length ? "Revisar " + fields.join(", ") : "",
+      ]
         .filter(Boolean)
         .join(" · ");
       throw providerError(
@@ -237,6 +264,7 @@ export async function centAction(
   session: string,
   action: string,
   next?: string,
+  aliasYappy?: unknown,
 ) {
   if (
     !session ||
@@ -272,15 +300,23 @@ export async function centAction(
   }
   if (action !== "centStart") throw new Invalid("Acceso restringido.", 403);
   const cfg = config(true);
+  if (typeof aliasYappy !== "string" || !/^6[0-9]{7}$/.test(aliasYappy))
+    throw new Invalid(
+      "Escribe el celular de Yappy con ocho dígitos, sin +507.",
+    );
   const { orderId } = await rpc<{ orderId: string }>("cent_begin", { session });
   let attaching = false;
   try {
-    const payment = await createPayment(cfg, orderId, {
-      total: "0.01",
-      subtotal: "0.01",
-      taxes: "0.00",
-      discount: "0.00",
-    });
+    const payment = await createPayment(
+      { ...cfg, phone: aliasYappy },
+      orderId,
+      {
+        total: "0.01",
+        subtotal: "0.01",
+        taxes: "0.00",
+        discount: "0.00",
+      },
+    );
     attaching = true;
     if (
       (await rpc("cent_attach", {

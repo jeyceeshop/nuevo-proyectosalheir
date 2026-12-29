@@ -189,7 +189,7 @@ test("la página privada solo carga el componente con sesión de pago y espera e
     if (!active)
       return route.fulfill({ status: 403, json: { error: "Sin sesión" } });
     if (data.action === "centStart") {
-      expect(data).toEqual({ action: "centStart" });
+      expect(data).toEqual({ action: "centStart", aliasYappy: "60000000" });
       starts++;
       status = "pending";
       return route.fulfill({
@@ -205,6 +205,9 @@ test("la página privada solo carga el componente con sesión de pago y espera e
   active = true;
   await page.reload();
   await expect(page.getByText("B/.0.01", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Pagar con Yappy" }).click();
+  await expect(page.getByRole("status")).toContainText("ocho dígitos");
+  await page.getByLabel("Celular de Yappy").fill("60000000");
   await page.getByRole("button", { name: "Pagar con Yappy" }).click();
   await expect(page.getByRole("status")).toContainText("Consultando");
   await page.reload();
@@ -250,6 +253,9 @@ test("el cobro privado conserva el código de Yappy al pasar a aborted", async (
     });
   });
   await page.goto("/admin/yappy");
+  await page.getByRole("button", { name: "Pagar con Yappy" }).click();
+  await expect(page.getByRole("status")).toContainText("ocho dígitos");
+  await page.getByLabel("Celular de Yappy").fill("60000000");
   await page.getByRole("button", { name: "Pagar con Yappy" }).click();
   await expect(page.locator("btn-yappy")).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText(

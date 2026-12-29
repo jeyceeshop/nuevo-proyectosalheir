@@ -74,6 +74,7 @@ export function PaymentWidget({
   const privatePayment = id === undefined;
   const [final, setFinal] = useState("");
   const startFailure = useRef("");
+  const phone = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
   const [waiting, setWaiting] = useState(initialStatus === "pending");
@@ -89,6 +90,7 @@ export function PaymentWidget({
     if (!host || !enabled || final || initialStatus === "pending") return;
     let active = true,
       locked = false;
+    if (phone.current) phone.current.disabled = false;
     const button = document.createElement("btn-yappy") as Widget;
     button.setAttribute("theme", "blue");
     button.setAttribute("rounded", "true");
@@ -108,14 +110,24 @@ export function PaymentWidget({
     };
     const start = async () => {
       if (locked) return;
+      const aliasYappy = phone.current?.value;
+      if (privatePayment && !/^6[0-9]{7}$/.test(aliasYappy || "")) {
+        button.isButtonLoading = false;
+        setMessage(
+          "Escribe los ocho dígitos de tu celular de Yappy, sin +507.",
+        );
+        phone.current?.focus();
+        return;
+      }
       locked = true;
+      if (phone.current) phone.current.disabled = true;
       startFailure.current = "";
       button.isButtonLoading = true;
       setMessage("Preparando el pago…");
       try {
         const data = await api<Payment>(
           privatePayment ? "centStart" : "yappyStart",
-          { id },
+          privatePayment ? { aliasYappy } : { id },
         );
         if (!active) return;
         setMessage("");
@@ -240,6 +252,25 @@ export function PaymentWidget({
               ? "Confirma en tu app si aún no lo has hecho. Mantén esta página abierta y no repitas el pago."
               : "Pulsa el botón y confirma el importe en Yappy o Banco General. No compartas tu PIN."}
           </p>
+          {privatePayment && !waiting && (
+            <label>
+              Celular de Yappy
+              <input
+                ref={phone}
+                type="tel"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={8}
+                placeholder="6XXXXXXX"
+                pattern="6[0-9]{7}"
+                required
+              />
+              <span className="block mt-2 font-normal">
+                Usa tu propio número sin +507. Se enviará a Yappy al pulsar el
+                botón.
+              </span>
+            </label>
+          )}
           <div ref={container} />
           <small role="status">
             {slow

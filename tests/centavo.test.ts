@@ -35,7 +35,8 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     const session = await login();
     const scoped = randomBytes(32).toString("hex");
     const current = () => centAction(rpc, scoped, "centStatus");
-    const start = () => centAction(rpc, scoped, "centStart");
+    const start = () =>
+      centAction(rpc, scoped, "centStart", undefined, "60000000");
     const before = await rpc("pricing", {});
     let merchantFailure = true;
     const requests: { url: string; body: Record<string, string> }[] = [];
@@ -74,7 +75,9 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
       status: "none",
     });
     requests.length = 0;
-    await expect(centAction(rpc, session, "centStart")).rejects.toMatchObject({
+    await expect(
+      centAction(rpc, session, "centStart", undefined, "60000000"),
+    ).rejects.toMatchObject({
       status: 403,
     });
     expect(await centAction(rpc, session, "centOpen", scoped)).toBe(true);
@@ -86,6 +89,11 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
     });
     const { orderId } = (await current()) as { orderId: string };
     expect(orderId).toMatch(/^[0-9A-Z]{14}$/);
+    expect(requests).toHaveLength(0);
+    await expect(
+      centAction(rpc, scoped, "centStart", undefined, "+50760000000"),
+    ).rejects.toThrow("ocho dígitos");
+    expect(await current()).toMatchObject({ status: "ready" });
     expect(requests).toHaveLength(0);
     const results = await Promise.allSettled([start(), start()]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -105,7 +113,7 @@ test("El propietario puede liquidar un único centavo sin afectar pedidos o inve
       taxes: "0.00",
       ipnUrl: domain + "/api/yappy-ipn",
     });
-    expect(requests[1].body).not.toHaveProperty("aliasYappy");
+    expect(requests[1].body.aliasYappy).toBe("60000000");
     const owner = await login();
     const reopen = () =>
       centAction(rpc, owner, "centOpen", randomBytes(32).toString("hex"));

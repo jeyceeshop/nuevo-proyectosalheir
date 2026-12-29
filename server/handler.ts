@@ -187,8 +187,17 @@ export function createHandler(rpc: Rpc) {
         case "centValidate":
         case "centOwner":
         case "centStatus":
-        case "centStart":
           return send(await centAction(rpc, session, input.action));
+        case "centStart":
+          return send(
+            await centAction(
+              rpc,
+              session,
+              input.action,
+              undefined,
+              input.aliasYappy,
+            ),
+          );
         case "centOpen": {
           const token = randomBytes(32).toString("hex");
           if (
